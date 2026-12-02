@@ -12,6 +12,12 @@ export const ATTRIBUTION_MAX_AGE = 60 * 60 * 24 * 30;
 /** A short-lived, script-readable flag: "a new account was just opened by <method>", read once by the GA sign_up event. */
 export const SIGNUP_EVENT_COOKIE = "pai_signup";
 
+/**
+ * The answers the sign-up form's "How did you hear about ProcureAI?" accepts. Kept here, not in the sign-up route:
+ * a route file may export only its handlers and route settings, and the build rejects anything else.
+ */
+export const HEARD_FROM = ["WHATSAPP", "INSTAGRAM", "X", "FACEBOOK", "FRIEND", "EVENT", "SEARCH", "OTHER"] as const;
+
 export type Attribution = { utmSource: string | null; utmMedium: string | null; utmCampaign: string | null; referrerHost: string | null };
 
 const EMPTY: Attribution = { utmSource: null, utmMedium: null, utmCampaign: null, referrerHost: null };

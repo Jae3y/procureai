@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { pageMetadata } from "@/lib/seo";
+import { marketMetadata, organizationJsonLd, pageMetadata, productJsonLd, serializeJsonLd, snippet } from "@/lib/seo";
 
 describe("pageMetadata", () => {
   it("sets canonical, Open Graph and Twitter tags from one title and description", () => {
@@ -15,7 +15,6 @@ describe("pageMetadata", () => {
 /** The public pages in app/sitemap.ts. Each must carry its own canonical and a title and description of a length search engines show in full. */
 const PUBLIC_PAGES: Record<string, string> = {
   "/": "app/page.tsx",
-  "/market": "app/market/page.tsx",
   "/vendors/join": "app/vendors/join/page.tsx",
   "/signup": "app/signup/page.tsx",
   "/help": "app/help/page.tsx",
@@ -41,4 +40,79 @@ describe("public page metadata", () => {
       titles.add(title);
     });
   }
+});
+
+describe("structured data", () => {
+  it("escapes seller text so it can't close the JSON-LD script block", () => {
+    const out = serializeJsonLd(productJsonLd({ path: "/market/x", name: "</script><script>alert(1)</script>", description: "", category: "Food and drinks", sellerName: "S", sellerPath: "/sellers/s", priceKobo: null }));
+    expect(out).not.toContain("</script>");
+    expect(JSON.parse(out).name).toBe("</script><script>alert(1)</script>");
+  });
+
+  it("states the price exactly in naira and leaves the offer out when the price is on request", () => {
+    const base = { path: "/market/x", name: "Cement", description: "50kg bag", category: "Building materials", sellerName: "S", sellerPath: "/sellers/s" };
+    const priced = productJsonLd({ ...base, priceKobo: 1234505n }) as { offers: { price: string; priceCurrency: string } };
+    expect(priced.offers).toMatchObject({ price: "12345.05", priceCurrency: "NGN" });
+    expect(productJsonLd({ ...base, priceKobo: null })).not.toHaveProperty("offers");
+  });
+
+  it("never claims ratings or reviews (there are no completed sales to base them on)", () => {
+    const all = JSON.stringify([organizationJsonLd(), productJsonLd({ path: "/m", name: "n", description: "d", category: "c", sellerName: "s", sellerPath: "/s", priceKobo: 100n })]);
+    expect(all).not.toMatch(/aggregateRating|"review"/);
+  });
+});
+
+describe("snippet", () => {
+  it("keeps short text and cuts long text on a word boundary", () => {
+    expect(snippet("  Short   text ")).toBe("Short text");
+    const s = snippet("word ".repeat(60));
+    expect(s.length).toBeLessThanOrEqual(155);
+    expect(s.endsWith("…")).toBe(true);
+    expect(s).not.toMatch(/wor…$/);
+  });
+});
+
+describe("robots.txt", () => {
+  it("lets crawlers reach the seller sign-up page and product photos, and nothing else under /api", async () => {
+    const { default: robots } = await import("@/app/robots");
+    const rules = robots().rules as { allow: string[]; disallow: string[] };
+    // Longest matching rule wins (Google, Bing): "/vendors/" must outrank "/vendor".
+    const decide = (path: string) => {
+      const hits = [...rules.allow.map((p) => ({ p, ok: true })), ...rules.disallow.map((p) => ({ p, ok: false }))].filter(({ p }) =>
+        new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}`).test(path),
+      );
+      hits.sort((a, b) => b.p.length - a.p.length || Number(b.ok) - Number(a.ok));
+      return hits[0]?.ok ?? true;
+    };
+    expect(decide("/vendors/join")).toBe(true);
+    expect(decide("/vendor")).toBe(false);
+    expect(decide("/api/market/listings/abc123/photo")).toBe(true);
+    expect(decide("/api/market/listings/abc123/request")).toBe(false);
+    expect(decide("/account")).toBe(false);
+  });
+});
+
+describe("marketMetadata", () => {
+  const cats = ["Building materials", "Food and drinks"];
+  it("indexes the plain marketplace and categories, each with its own canonical", () => {
+    expect(marketMetadata({}, cats)).toMatchObject({ alternates: { canonical: "/market" }, title: "Marketplace · ProcureAI" });
+    expect(marketMetadata({}, cats).robots).toBeUndefined();
+    const c = marketMetadata({ category: "Building materials", page: "2" }, cats);
+    expect(c.alternates?.canonical).toBe("/market?category=Building+materials&page=2");
+    expect(c.title).toBe("Building materials from Nigerian sellers · ProcureAI · page 2");
+    expect(c.robots).toBeUndefined();
+  });
+  it("keeps text and city searches out of the index but lets crawlers follow their links", () => {
+    expect(marketMetadata({ q: "cement" }, cats).robots).toEqual({ index: false, follow: true });
+    expect(marketMetadata({ city: "Calabar", category: "Food and drinks" }, cats).robots).toEqual({ index: false, follow: true });
+  });
+  it("ignores unknown categories, and descriptions fit a search snippet without naming the payment provider", () => {
+    expect(marketMetadata({ category: "Made up" }, cats).alternates?.canonical).toBe("/market");
+    for (const m of [marketMetadata({}, cats), ...cats.map((category) => marketMetadata({ category }, cats))]) {
+      const d = String(m.description);
+      expect(d.length).toBeGreaterThanOrEqual(50);
+      expect(d.length).toBeLessThanOrEqual(160);
+      expect(d).not.toMatch(/kora/i);
+    }
+  });
 });

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { pageMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/json-ld";
+import { breadcrumbJsonLd, pageMetadata, productJsonLd, snippet } from "@/lib/seo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { priceLine, StandingBadge, TrustNote } from "@/components/market-cards";
@@ -17,7 +18,10 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return pageMetadata({
     path: `/market/${l.id}`,
     title: `${l.title} · ${l.contact.businessName} · ProcureAI`,
-    description: `${priceLine(l.priceKobo, l.unit)}. ${l.description.slice(0, 140)}`,
+    description: snippet(
+      `${priceLine(l.priceKobo, l.unit)} from ${l.contact.businessName}${l.contact.city ? ` in ${l.contact.city}` : ""}. ${l.description || `${l.category} on the ProcureAI marketplace.`}`,
+    ),
+    ...(l.photoType ? { image: { url: `/api/market/listings/${l.id}/photo`, alt: l.title } } : {}),
   });
 }
 
@@ -30,10 +34,29 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
   const back = encodeURIComponent(`/market/${l.id}`);
   return (
     <SiteShell signedIn={Boolean(account)}>
+      <JsonLd
+        data={[
+          productJsonLd({
+            path: `/market/${l.id}`,
+            name: l.title,
+            description: l.description,
+            category: l.category,
+            ...(l.photoType ? { image: `/api/market/listings/${l.id}/photo` } : {}),
+            sellerName: l.contact.businessName,
+            sellerPath: `/sellers/${l.contact.id}`,
+            priceKobo: l.priceKobo,
+          }),
+          breadcrumbJsonLd([
+            { name: "Marketplace", path: "/market" },
+            { name: l.category, path: `/market?category=${encodeURIComponent(l.category)}` },
+            { name: l.title, path: `/market/${l.id}` },
+          ]),
+        ]}
+      />
       <section className="mk-wrap">
-        <p className="note" style={{ marginTop: 0 }}>
+        <nav aria-label="Breadcrumb" className="note" style={{ marginTop: 0 }}>
           <Link href="/market">Marketplace</Link> · <Link href={`/market?category=${encodeURIComponent(l.category)}`}>{l.category}</Link>
-        </p>
+        </nav>
         <div className="mk-detail">
           <div className="mk-detail-photo">
             {l.photoType ? (

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { pageMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/json-ld";
+import { breadcrumbJsonLd, pageMetadata, snippet } from "@/lib/seo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ListingCard, StandingBadge, TrustNote } from "@/components/market-cards";
@@ -15,7 +16,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return pageMetadata({
     path: `/sellers/${s.id}`,
     title: `${s.businessName} · ProcureAI marketplace`,
-    description: `${s.businessName} on ProcureAI: see what they sell, with prices and photos.`,
+    description: snippet(
+      `${s.businessName}${s.city ? `, ${s.city}` : ""}${s.category ? ` (${s.category})` : ""}. See what they sell on ProcureAI, with prices and photos, and buy with staged payment.`,
+    ),
   });
 }
 
@@ -26,6 +29,7 @@ export default async function SellerPage({ params }: { params: Promise<{ id: str
   const standing = (await standingOf([s.id])).get(s.id) ?? null;
   return (
     <SiteShell signedIn={Boolean(account)}>
+      <JsonLd data={breadcrumbJsonLd([{ name: "Marketplace", path: "/market" }, { name: s.businessName, path: `/sellers/${s.id}` }])} />
       <section className="mk-wrap">
         <p className="note" style={{ marginTop: 0 }}>
           <Link href="/market">Marketplace</Link>

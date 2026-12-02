@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { pageMetadata } from "@/lib/seo";
+import { marketMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { ListingCard, TrustNote } from "@/components/market-cards";
 import { SiteShell } from "@/components/site-shell";
@@ -7,13 +7,12 @@ import { CATEGORIES, searchListings, standingOf } from "@/lib/domain/listings";
 import { pageAccount } from "@/lib/http/page-auth";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = pageMetadata({
-  path: "/market",
-  title: "Marketplace · ProcureAI",
-  description: "Browse what Nigerian sellers offer, with prices and photos. Vendors are verified through Kora before they can be paid, and payment is released in stages.",
-});
-
 type Params = { q?: string; category?: string; city?: string; page?: string };
+
+/** See marketMetadata (lib/seo.ts): plain and category pages are indexed; text or city searches are not. */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Params> }): Promise<Metadata> {
+  return marketMetadata(await searchParams, CATEGORIES);
+}
 
 function href(p: Params): string {
   const s = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as Array<[string, string]>).toString();
