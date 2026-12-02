@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { attributionFrom, signupEventCookie } from "@/lib/attribution";
+import { attributionFrom, HEARD_FROM, signupEventCookie } from "@/lib/attribution";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { assertAcceptablePassword } from "@/lib/auth/password-policy";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
@@ -13,8 +13,6 @@ import { accountSessionCookie } from "@/lib/http/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-export const HEARD_FROM = ["WHATSAPP", "INSTAGRAM", "X", "FACEBOOK", "FRIEND", "EVENT", "SEARCH", "OTHER"] as const;
 
 /** A person needs a few seconds to fill this in; a script posting straight to the API doesn't. */
 const MIN_FILL_MS = 3_000;
