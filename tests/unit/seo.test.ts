@@ -8,6 +8,7 @@ describe("pageMetadata", () => {
     expect(m.alternates?.canonical).toBe("/help");
     expect(m.openGraph).toMatchObject({ url: "/help", title: "Help · ProcureAI", description: "How it works.", siteName: "ProcureAI" });
     expect(m.twitter).toMatchObject({ card: "summary_large_image", title: "Help · ProcureAI" });
+    expect(JSON.stringify(m.openGraph)).toContain("/opengraph-image");
   });
 });
 
