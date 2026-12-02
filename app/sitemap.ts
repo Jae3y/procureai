@@ -13,6 +13,7 @@ const STATIC: MetadataRoute.Sitemap = [
   { url: `${BASE}/vendors/join`, changeFrequency: "monthly", priority: 0.8 },
   { url: `${BASE}/signup`, changeFrequency: "monthly", priority: 0.6 },
   { url: `${BASE}/help`, changeFrequency: "monthly", priority: 0.5 },
+  { url: `${BASE}/guides/check-a-vendor-before-you-pay`, lastModified: new Date("2026-12-02"), changeFrequency: "monthly", priority: 0.6 },
   { url: `${BASE}/terms`, changeFrequency: "monthly", priority: 0.3 },
   { url: `${BASE}/privacy`, changeFrequency: "monthly", priority: 0.3 },
   { url: `${BASE}/refunds`, changeFrequency: "monthly", priority: 0.3 },

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { pageMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/json-ld";
+import { faqJsonLd, pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { SiteShell } from "@/components/site-shell";
 import { env } from "@/lib/env";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = pageMetadata({
   path: "/help",
   title: "Help · ProcureAI",
-  description: "How paying, delivery, refunds and seller payouts work on ProcureAI, and how to reach us.",
+  description: "How paying, delivery codes, refunds, vendor checks and seller payouts work on ProcureAI, and how to reach a person when something goes wrong.",
 });
 
 interface Question {
@@ -102,6 +103,8 @@ export default async function HelpPage() {
 
   return (
     <SiteShell signedIn={signedIn}>
+      {/* Only the plain-text answers: an answer with links stays on the page but out of the structured data. */}
+      <JsonLd data={faqJsonLd([...buying, ...selling, ...account].flatMap((it) => (typeof it.a === "string" ? [{ q: it.q, a: it.a }] : [])))} />
       <article className="account-narrow legal">
         <h1 className="account-title">Help</h1>
         <section aria-labelledby="contact">
@@ -114,6 +117,9 @@ export default async function HelpPage() {
         <FaqGroup id="buying" title="Buying" items={buying} />
         <FaqGroup id="selling" title="Selling" items={selling} />
         <FaqGroup id="account" title="Your account" items={account} />
+        <p className="note">
+          Buying from someone new? Read <Link href="/guides/check-a-vendor-before-you-pay">how to check a vendor before you pay</Link>.
+        </p>
         <p className="note">
           The full rules are in the <Link href="/terms">terms</Link>, the <Link href="/privacy">privacy policy</Link> and{" "}
           <Link href="/refunds">refunds and disputes</Link>.

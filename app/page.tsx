@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import { HomePage } from "@/components/home-page";
 import { exampleRequests } from "@/lib/examples";
 import { accountCookieName } from "@/lib/http/session";
-import { pageMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/json-ld";
+import { organizationJsonLd, pageMetadata, websiteJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
   path: "/",
@@ -14,5 +15,10 @@ export const metadata: Metadata = pageMetadata({
 /** Only whether a session cookie is present (no database call): the header then says "Your account" instead of "Sign in". */
 export default async function Home() {
   const signedIn = Boolean((await cookies()).get(accountCookieName())?.value);
-  return <HomePage signedIn={signedIn} examples={exampleRequests()} />;
+  return (
+    <>
+      <JsonLd data={[organizationJsonLd(), websiteJsonLd()]} />
+      <HomePage signedIn={signedIn} examples={exampleRequests()} />
+    </>
+  );
 }
