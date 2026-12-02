@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth-forms";
 import { SiteShell } from "@/components/site-shell";
@@ -7,7 +8,11 @@ import { pageAccount } from "@/lib/http/page-auth";
 import { safeNext } from "@/lib/http/next-path";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Sign in · ProcureAI" };
+export const metadata: Metadata = pageMetadata({
+  path: "/login",
+  title: "Sign in · ProcureAI",
+  description: "Sign in to your ProcureAI account to see your requests, vendor replies and orders.",
+});
 
 const ERRORS: Record<string, string> = {
   google_off: "Signing in with Google isn't available yet. Use your email and password.",

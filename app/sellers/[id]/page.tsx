@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ListingCard, StandingBadge, TrustNote } from "@/components/market-cards";
@@ -10,7 +11,12 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const s = await publicSeller((await params).id);
-  return { title: s ? `${s.businessName} · ProcureAI marketplace` : "Seller · ProcureAI" };
+  if (!s) return { title: "Seller · ProcureAI" };
+  return pageMetadata({
+    path: `/sellers/${s.id}`,
+    title: `${s.businessName} · ProcureAI marketplace`,
+    description: `${s.businessName} on ProcureAI: see what they sell, with prices and photos.`,
+  });
 }
 
 export default async function SellerPage({ params }: { params: Promise<{ id: string }> }) {
