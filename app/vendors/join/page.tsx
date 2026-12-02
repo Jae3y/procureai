@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { redirect } from "next/navigation";
 import { VendorJoin } from "@/components/vendor-join";
 import { pageAccount } from "@/lib/http/page-auth";
@@ -6,10 +7,11 @@ import { isProviderError, payments } from "@/lib/payments";
 import { log } from "@/lib/log";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Sell on ProcureAI",
-  description: "Register once and get buyers' requests. Reply in your own words; when you're chosen and the buyer has paid, the first part goes straight to your account to start the job. Listing is free.",
-};
+export const metadata: Metadata = pageMetadata({
+  path: "/vendors/join",
+  title: "Sell on ProcureAI · Register as a vendor",
+  description: "Register once to get buyers' requests and reply in your own words. Listing is free, and the first 100 vendors become Founding Vendors with a permanent badge.",
+});
 
 /** /vendors/join — a vendor registers once; from then on a quote is just the reply in their own words. */
 export default async function VendorJoinPage() {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { SiteShell } from "@/components/site-shell";
 import { env } from "@/lib/env";
@@ -6,10 +7,11 @@ import { pageAccount } from "@/lib/http/page-auth";
 import { SUPPORT_EMAIL } from "@/lib/legal";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/help",
   title: "Help · ProcureAI",
   description: "How paying, delivery, refunds and seller payouts work on ProcureAI, and how to reach us.",
-};
+});
 
 interface Question {
   q: string;

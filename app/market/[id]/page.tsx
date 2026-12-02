@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { priceLine, StandingBadge, TrustNote } from "@/components/market-cards";
@@ -13,7 +14,11 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const l = await publicListing((await params).id);
   if (!l) return { title: "Marketplace · ProcureAI" };
-  return { title: `${l.title} · ${l.contact.businessName} · ProcureAI`, description: `${priceLine(l.priceKobo, l.unit)}. ${l.description.slice(0, 140)}` };
+  return pageMetadata({
+    path: `/market/${l.id}`,
+    title: `${l.title} · ${l.contact.businessName} · ProcureAI`,
+    description: `${priceLine(l.priceKobo, l.unit)}. ${l.description.slice(0, 140)}`,
+  });
 }
 
 export default async function ListingPage({ params }: { params: Promise<{ id: string }> }) {
