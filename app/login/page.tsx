@@ -12,6 +12,8 @@ export const metadata: Metadata = pageMetadata({
   path: "/login",
   title: "Sign in · ProcureAI",
   description: "Sign in to your ProcureAI account to see your requests, vendor replies and orders.",
+  // A sign-in form has nothing to offer a searcher; links from it are still followed.
+  noindex: true,
 });
 
 const ERRORS: Record<string, string> = {
