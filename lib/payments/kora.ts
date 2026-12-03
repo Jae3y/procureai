@@ -1,6 +1,6 @@
 import { env } from "@/lib/env";
 import { kora } from "@/lib/kora/client";
-import { KORA_MAX_CHARGE_KOBO, KORA_MAX_PAYOUT_KOBO, KORA_MIN_PAYOUT_KOBO } from "@/lib/kora/limits";
+import { KORA_MIN_PAYOUT_KOBO } from "@/lib/kora/limits";
 import type { MoneyMovementStatus, PaymentProvider } from "./provider";
 
 /**
@@ -25,7 +25,15 @@ export const koraProvider: PaymentProvider = {
   get identitySimulated() {
     return kora().identitySimulated;
   },
-  limits: { maxChargeKobo: KORA_MAX_CHARGE_KOBO, minPayoutKobo: KORA_MIN_PAYOUT_KOBO, maxPayoutKobo: KORA_MAX_PAYOUT_KOBO, minRefundKobo: 10_000n },
+  get limits() {
+    const e = env();
+    return {
+      maxChargeKobo: BigInt(e.KORA_MAX_CHARGE_NAIRA) * 100n,
+      minPayoutKobo: KORA_MIN_PAYOUT_KOBO,
+      maxPayoutKobo: BigInt(e.KORA_MAX_PAYOUT_NAIRA) * 100n,
+      minRefundKobo: 10_000n,
+    };
+  },
 
   async openTransferAccount(i) {
     const r = await kora().createBankTransferCharge({

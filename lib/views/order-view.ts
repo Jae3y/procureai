@@ -8,6 +8,7 @@ import type { OrderStatus, Payout, PayoutStage } from "@/lib/generated/prisma/cl
 import { inviteTokenFor, signRecordId } from "@/lib/crypto";
 import { instalmentsFor } from "@/lib/kora/limits";
 import { formatNaira, splitStages, stage1Percent } from "@/lib/money";
+import { payments } from "@/lib/payments";
 import { itemPhrase, lagosDay, lagosTime, longOrderRef, orderRef, spacedAccount, spacedCode } from "./format";
 import type { KoraRow } from "./request-view";
 
@@ -325,8 +326,9 @@ export async function buildOrderView(orderId: string, audience: Audience): Promi
           : null,
       overpaid: order.amountAcceptedKobo > buyerPaysKobo(order) ? formatNaira(order.amountAcceptedKobo - buyerPaysKobo(order)) : null,
       instalment: (() => {
-        const remaining = order.amountKobo > order.amountAcceptedKobo ? order.amountKobo - order.amountAcceptedKobo : 0n;
-        const of = successPayIns.length + (remaining > 0n ? instalmentsFor(remaining) : 0);
+        const due = buyerPaysKobo(order);
+        const remaining = due > order.amountAcceptedKobo ? due - order.amountAcceptedKobo : 0n;
+        const of = successPayIns.length + (remaining > 0n ? instalmentsFor(remaining, payments().limits.maxChargeKobo) : 0);
         if (of <= 1 || reachedHeld) return null;
         return { part: successPayIns.length + 1, of, receivedSoFar: order.amountAcceptedKobo > 0n ? formatNaira(order.amountAcceptedKobo) : null };
       })(),

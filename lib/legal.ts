@@ -3,7 +3,7 @@
  * reviewed them; LEGAL_REVIEWED switches off the draft notice once that has happened.
  */
 export const LEGAL_REVIEWED = false;
-export const LEGAL_UPDATED = "17 November 2026";
+export const LEGAL_UPDATED = "3 December 2026";
 export const SUPPORT_EMAIL = "hello@procureai.com.ng";
 
 /**
@@ -84,7 +84,8 @@ export const PRIVACY: LegalSection[] = [
     heading: "Why we use it",
     paragraphs: [
       "To run the purchase you asked for: send requests to vendors, check vendors, move the money, and keep a record both sides can rely on.",
-      "To tell you when something needs you, in the app and, if email is turned on, by email. We do not send marketing, and we do not sell your data.",
+      "To tell you when something needs you, in the app and, if email is turned on, by email, along with a welcome note and a post-delivery check-in.",
+      "If you separately opt in to product news, we may send occasional tips or updates (at most once a week, with one-click unsubscribe in every email and in your account settings). We never sell your data.",
     ],
   },
   {
@@ -92,7 +93,7 @@ export const PRIVACY: LegalSection[] = [
     paragraphs: [
       "Our payment processor, Kora (Korapay), to verify businesses and move money.",
       "Our AI providers, Google (Gemini) and, as a backup, Groq, receive the text of purchase requests and vendor replies so they can read them. They never receive bank details or passwords. While we use Google's free AI tier, Google may use that text to improve its products.",
-      "Vercel hosts the website, Neon stores the database, and Resend sends our emails. Cloudflare runs the security check on the sign-up form and sees your device's network address while it does. Sentry receives technical reports when something on the site breaks: what failed and where, never your password, bank details or messages.",
+      "Vercel hosts the website, Neon stores the database, and Resend sends our emails. Cloudflare runs the security check on the sign-up form and sees your device's network address while it does. Sentry receives technical reports when something on the site breaks: what failed and where, never your password, bank details or messages. Google Analytics 4 (when enabled) receives aggregate page visit and sign-up counts with IP anonymisation — never your password, bank details, or order messages.",
       "A buyer sees the business details of vendors who quote; a vendor sees the request and, once chosen, the buyer's messages. The shareable record shows what was bought and the payment trail, not bank account numbers.",
     ],
   },
@@ -105,7 +106,8 @@ export const PRIVACY: LegalSection[] = [
   {
     heading: "Cookies",
     paragraphs: [
-      "We only use cookies that the site needs to work: one that keeps you signed in, one that remembers a demo purchase, and short-lived ones used during sign-in. We don't use advertising or tracking cookies.",
+      "Essential cookies: one that keeps you signed in, one that remembers a demo purchase, and short-lived ones used during sign-in and Google sign-in.",
+      "Measurement cookies: a first-party cookie (pai_ft, kept for 30 days) remembers which campaign tag, referral code, or referring website brought you to ProcureAI (never a full URL) so we can see how new accounts found us, and a short-lived flag (pai_signup) counts completed sign-ups. When Google Analytics 4 is enabled, it sets its own analytics cookies with IP anonymisation. We don't run third-party ads or sell your browsing history.",
     ],
   },
   {

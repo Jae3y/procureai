@@ -23,6 +23,10 @@ const EnvSchema = z
       .regex(/^pk_(test|live)_[A-Za-z0-9_]+$/, "must look like pk_test_… or pk_live_…"),
     KORA_BASE_URL: z.url().default("https://api.korapay.com/merchant/api/v1"),
     KORA_WEBHOOK_URL: z.url().startsWith("https://", "Kora only delivers webhooks to public HTTPS URLs"),
+    /** Largest amount Kora accepts on one one-time bank-transfer account (NGN). Raise if Kora raises our live limit. */
+    KORA_MAX_CHARGE_NAIRA: z.coerce.number().int().min(1_000).max(100_000_000).default(1_000_000),
+    /** Largest amount Kora allows per single payout transfer (NGN). Set to 500000 for Tier 1; bigger stages split automatically. */
+    KORA_MAX_PAYOUT_NAIRA: z.coerce.number().int().min(1_000).max(100_000_000).default(10_000_000),
     DATABASE_URL: z.string().startsWith("postgres"),
     AI_API_KEY: z.string().default(""),
     AI_BASE_URL: z.url().default("https://generativelanguage.googleapis.com/v1beta/openai"),

@@ -83,6 +83,7 @@ export type KoraClientOptions = {
   /** Needed only for the endpoints Kora authenticates with the public key (GET /misc/banks). */
   publicKey?: string;
   simulateIdentity: boolean;
+  maxChargeKobo?: Kobo;
   timeoutMs?: number;
   fetchImpl?: FetchLike;
   /** Test hook: deterministic backoff. */
@@ -132,6 +133,7 @@ export class KoraClient {
   private readonly secretKey: string;
   private readonly publicKey: string | undefined;
   private readonly simulateIdentity: boolean;
+  private readonly maxChargeKobo: Kobo;
   private readonly timeoutMs: number;
   private readonly fetchImpl: FetchLike;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -142,6 +144,7 @@ export class KoraClient {
     this.secretKey = opts.secretKey;
     this.publicKey = opts.publicKey;
     this.simulateIdentity = opts.simulateIdentity;
+    this.maxChargeKobo = opts.maxChargeKobo ?? KORA_MAX_CHARGE_KOBO;
     this.timeoutMs = opts.timeoutMs ?? 10_000;
     this.fetchImpl = opts.fetchImpl ?? ((input, init) => fetch(input, init));
     this.sleep = opts.sleep ?? defaultSleep;
@@ -409,9 +412,9 @@ export class KoraClient {
   }): Promise<KoraResult<BankTransferChargeData>> {
     assertMetadata(input.metadata);
     if (input.reference.length < 8) throw new RangeError("Kora charge references must be at least 8 characters");
-    if (input.amountKobo > KORA_MAX_CHARGE_KOBO) {
+    if (input.amountKobo > this.maxChargeKobo) {
       // Kora answers 422 above this; callers split the pay-in across accounts (lib/domain/payin.ts).
-      throw new RangeError("Kora accepts at most NGN 1,000,000 per bank-transfer account; split the pay-in");
+      throw new RangeError(`Kora accepts at most ${this.maxChargeKobo / 100n} NGN per bank-transfer account; split the pay-in`);
     }
     return this.call({
       method: "POST",
@@ -660,6 +663,7 @@ export function kora(): KoraClient {
       secretKey: e.KORA_SECRET_KEY,
       publicKey: e.KORA_PUBLIC_KEY,
       simulateIdentity: e.SIMULATE_IDENTITY,
+      maxChargeKobo: BigInt(e.KORA_MAX_CHARGE_NAIRA) * 100n,
     });
   }
   return defaultClient;

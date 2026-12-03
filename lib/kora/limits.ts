@@ -17,8 +17,8 @@ export const KORA_MIN_SANDBOX_CREDIT_KOBO: Kobo = 10_000n;
 export const KORA_MAX_SANDBOX_CREDIT_KOBO: Kobo = 1_000_000_000n;
 
 /** How many one-time accounts a pay-in of `totalKobo` needs, given the per-charge ceiling. */
-export function instalmentsFor(totalKobo: Kobo): number {
-  const accounts = (totalKobo + KORA_MAX_CHARGE_KOBO - 1n) / KORA_MAX_CHARGE_KOBO; // a count, not money
+export function instalmentsFor(totalKobo: Kobo, maxChargeKobo: Kobo = KORA_MAX_CHARGE_KOBO): number {
+  const accounts = (totalKobo + maxChargeKobo - 1n) / maxChargeKobo; // a count, not money
   return Number(accounts);
 }
 

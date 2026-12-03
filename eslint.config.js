@@ -4,6 +4,8 @@ export default tseslint.config(
   {
     ignores: [
       ".next/**",
+      ".claude/**",
+      "procureai-notes/**",
       "node_modules/**",
       "lib/generated/**",
       "ProcureAI design system/**",

@@ -7,7 +7,7 @@ import { formatNaira, type Kobo, splitStages } from "@/lib/money";
 import { payments } from "@/lib/payments";
 import { DomainError, NotFoundError } from "./errors";
 import { BANK_VERIFIED_MAX_KOBO } from "./matching";
-import { MAX_ORDER_KOBO } from "./payout-parts";
+import { MAX_ORDER_KOBO, MAX_PARTS } from "./payout-parts";
 import { openPayIn } from "./payin";
 import { latestVerifications } from "./recommend";
 import type { Cause } from "./state";
@@ -38,17 +38,20 @@ export async function stage1ShareFor(vendor: { contactId: string | null }): Prom
 }
 
 export function assertPayableInStages(totalKobo: Kobo, stage1Bp = STANDARD_STAGE1_BP): void {
-  const { minPayoutKobo } = payments().limits;
-  const { stage1 } = splitStages(totalKobo, stage1Bp);
+  const { minPayoutKobo, maxPayoutKobo } = payments().limits;
+  const { stage1, stage2 } = splitStages(totalKobo, stage1Bp);
   if (stage1 < minPayoutKobo) {
     const bp = BigInt(stage1Bp);
     const min = (minPayoutKobo * 10_000n + bp - 1n) / bp; // smallest total whose first payout reaches the minimum
     throw new DomainError("order_too_small", `ProcureAI can protect orders from ${formatNaira(min)}. This one is ${formatNaira(totalKobo)}.`, 409);
   }
   // A stage bigger than the provider's per-transfer maximum is paid in several transfers (see payout-parts.ts),
-  // so the ceiling is ProcureAI's own, not the provider's.
-  if (totalKobo > MAX_ORDER_KOBO) {
-    throw new DomainError("order_too_large", `For now ProcureAI can protect orders up to ${formatNaira(MAX_ORDER_KOBO)}. This one is ${formatNaira(totalKobo)}; split it into smaller orders.`, 409);
+  // capped by both ProcureAI's own ceiling and MAX_PARTS × maxPayoutKobo so Stage 2 can never overflow parts.
+  const maxStageKobo = BigInt(MAX_PARTS) * maxPayoutKobo;
+  if (totalKobo > MAX_ORDER_KOBO || stage2 > maxStageKobo) {
+    const stage2Ceiling = (maxStageKobo * 10_000n) / BigInt(10_000 - stage1Bp);
+    const ceiling = stage2Ceiling < MAX_ORDER_KOBO ? stage2Ceiling : MAX_ORDER_KOBO;
+    throw new DomainError("order_too_large", `For now ProcureAI can protect orders up to ${formatNaira(ceiling)}. This one is ${formatNaira(totalKobo)}; split it into smaller orders.`, 409);
   }
 }
 

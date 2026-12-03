@@ -1,9 +1,9 @@
 import type { Kobo } from "@/lib/money";
 
 /**
- * ProcureAI's fees (revenue model v2, in procureai-notes/docs/internal/MARKETPLACE-PLAN.md). NOT connected to any payment yet:
- * these are pure functions with tests, so the numbers can be checked and tuned before a single naira is charged.
- * Turning fees on also needs the pay-in, refund and ledger changes, and the payment provider's written rate card.
+ * ProcureAI's fees (revenue model v2, in procureai-notes/docs/internal/MARKETPLACE-PLAN.md). Wired into
+ * order approval, payouts, and ledger booking, and gated behind FEES_ENABLED=true (off until the payment
+ * provider's written rate card, updated terms, and legal review are in place; demos always stay free).
  *
  * All amounts are integer kobo. Fees are rounded to the nearest whole naira so buyers and sellers see clean numbers.
  */
