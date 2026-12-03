@@ -135,24 +135,30 @@ describe("articleJsonLd", () => {
 });
 
 describe("site-wide defaults", () => {
-  it("the fallback description fits a search snippet and doesn't promise that all money is held until delivery", () => {
+  /** The one sentence about payment that the description and the share image must both carry. */
+  const PAYMENT_CLAIM = "a first part to start, the rest on delivery";
+
+  it("the fallback description fits a search snippet and states the two-stage payment", () => {
     const src = readFileSync("app/layout.tsx", "utf8");
     const description = /description: "([^"]*)"/.exec(src)?.[1] ?? "";
     expect(description.length).toBeGreaterThanOrEqual(50);
     expect(description.length).toBeLessThanOrEqual(160);
-    expect(description).not.toMatch(/until delivery,|money until delivery|held until delivery/i);
-    expect(description).toMatch(/two stages/);
+    expect(description).toContain(PAYMENT_CLAIM);
+    expect(description).not.toMatch(/held until delivery|money until delivery|paid before they start/i);
   });
 
-  it("the share image says the same thing as the description", () => {
+  it("the share image states the same payment claim as the description", () => {
     const src = readFileSync("app/opengraph-image.tsx", "utf8");
-    expect(src).toMatch(/two stages/);
-    expect(src).not.toMatch(/money held until delivery/i);
+    expect(src).toContain(PAYMENT_CLAIM);
+    expect(src).not.toMatch(/held until delivery|money until delivery|paid before they start/i);
   });
 
-  it("ships a real favicon.ico (an ICO file holding 16, 32 and 48 pixel icons)", () => {
+  it("ships a real favicon.ico holding exactly the 16, 32 and 48 pixel icons", () => {
     const ico = readFileSync("app/favicon.ico");
     expect([...ico.subarray(0, 4)]).toEqual([0, 0, 1, 0]);
-    expect(ico.readUInt16LE(4)).toBe(3);
+    const count = ico.readUInt16LE(4);
+    // Directory entries start at byte 6, 16 bytes each; the first byte of an entry is its width (0 means 256).
+    const widths = Array.from({ length: count }, (_, i) => ico[6 + i * 16] || 256).sort((a, b) => a - b);
+    expect(widths).toEqual([16, 32, 48]);
   });
 });
