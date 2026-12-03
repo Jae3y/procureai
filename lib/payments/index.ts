@@ -1,6 +1,7 @@
 import { env } from "@/lib/env";
 import type { ProviderId } from "./errors";
 import { koraProvider } from "./kora";
+import { paystackProvider } from "./paystack";
 import type { PaymentProvider } from "./provider";
 
 /**
@@ -14,7 +15,7 @@ import type { PaymentProvider } from "./provider";
  * tests/integration/payment-provider-contract.test.ts against its sandbox.
  */
 
-const PROVIDERS: Record<ProviderId, PaymentProvider> = { kora: koraProvider };
+const PROVIDERS: Record<ProviderId, PaymentProvider> = { kora: koraProvider, paystack: paystackProvider };
 
 export function providerFor(id: string): PaymentProvider {
   const p = PROVIDERS[id as ProviderId];

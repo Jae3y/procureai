@@ -9,7 +9,7 @@
  * `kind` uses one vocabulary across providers. The money path depends on: duplicate_reference,
  * not_found, insufficient_funds, auth, access. Each adapter maps its own errors onto these.
  */
-export type ProviderId = "kora";
+export type ProviderId = "kora" | "paystack";
 
 export abstract class ProviderError extends Error {
   abstract readonly provider: ProviderId;

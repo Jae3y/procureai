@@ -49,12 +49,25 @@ const EnvSchema = z
     /** Sends account and order emails through Resend. Without it, notifications stay in-app. */
     RESEND_API_KEY: z.string().default(""),
     /** Which provider takes NEW payments. Existing payments always stay with the provider that took them. */
-    PAYMENT_PROVIDER: z.enum(["kora"]).default("kora"),
+    PAYMENT_PROVIDER: z.enum(["kora", "paystack"]).default("kora"),
+    /** Backup payment provider (Paystack). Required only when PAYMENT_PROVIDER=paystack. */
+    PAYSTACK_SECRET_KEY: z.string().regex(/^sk_(test|live)_[A-Za-z0-9_]+$/, "must look like sk_test_… or sk_live_…").optional(),
+    PAYSTACK_PUBLIC_KEY: z.string().regex(/^pk_(test|live)_[A-Za-z0-9_]+$/, "must look like pk_test_… or pk_live_…").optional(),
+    PAYSTACK_BASE_URL: z.url().default("https://api.paystack.co"),
+    PAYSTACK_MAX_CHARGE_NAIRA: z.coerce.number().int().min(1_000).max(100_000_000).default(10_000_000),
+    PAYSTACK_MAX_PAYOUT_NAIRA: z.coerce.number().int().min(1_000).max(100_000_000).default(10_000_000),
     /** Refuse new passwords found in public breaches (Have I Been Pwned range API). Off only in tests. */
     PASSWORD_BREACH_CHECK: bool.default(true),
     EMAIL_FROM: z.string().min(3).default("ProcureAI <hello@procureai.com.ng>"),
     /** Where replies to ProcureAI's emails go. Leave empty until that mailbox exists. */
     EMAIL_REPLY_TO: z.string().default(""),
+    /**
+     * The onboarding emails (welcome at sign-up, one nudge on day 2, one tips email on day 5) for buyers and vendors.
+     * Off by default; while off, the older single welcome email is sent instead. Needs RESEND_API_KEY too.
+     */
+    LIFECYCLE_EMAILS: bool.default(false),
+    /** First name the onboarding emails are signed with. Empty = "The ProcureAI team". */
+    FOUNDER_FIRST_NAME: z.string().trim().max(40).default(""),
     /** The owner's account email: failed payouts, disputes and deletion requests are sent there. */
     OPS_ALERT_EMAIL: z.string().default(""),
     /** "Continue with Google": the OAuth client from Google Cloud. The button is hidden until both are set. */
@@ -95,6 +108,20 @@ const EnvSchema = z
         code: "custom",
         path: ["KORA_SECRET_KEY"],
         message: "a live key cannot run with SIMULATE_IDENTITY or DEMO_MODE",
+      });
+    }
+    if (env.PAYMENT_PROVIDER === "paystack" && !env.PAYSTACK_SECRET_KEY) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PAYSTACK_SECRET_KEY"],
+        message: "required when PAYMENT_PROVIDER=paystack",
+      });
+    }
+    if (env.PAYSTACK_SECRET_KEY?.startsWith("sk_live_") && (env.SIMULATE_IDENTITY || env.DEMO_MODE)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PAYSTACK_SECRET_KEY"],
+        message: "a live Paystack key cannot run with SIMULATE_IDENTITY or DEMO_MODE",
       });
     }
     if (!env.DEMO_MODE && env.ADMIN_TOKEN.length < 24) {

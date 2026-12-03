@@ -3,8 +3,10 @@ import { db } from "@/lib/db";
 import { reconcileCharge } from "@/lib/domain/payin";
 import { isProviderError, payments, providerFor, type PaymentProvider, type ProviderError } from "@/lib/payments";
 import { koraProvider } from "@/lib/payments/kora";
+import { paystackProvider } from "@/lib/payments/paystack";
 import { makeRequest } from "../helpers/factories";
 import { useKoraDouble } from "../helpers/kora";
+import { usePaystackDouble } from "../paystack-double/server";
 
 /**
  * THE PROVIDER CONTRACT. Every payment provider ProcureAI can use must pass this suite before it
@@ -24,6 +26,7 @@ type Harness = {
 };
 
 const kora = useKoraDouble({ timeoutMs: 300 });
+const paystack = usePaystackDouble({ timeoutMs: 300 });
 
 const HARNESSES: Array<{ name: string; make: () => Harness }> = [
   {
@@ -34,6 +37,18 @@ const HARNESSES: Array<{ name: string; make: () => Harness }> = [
         kora.pay(reference, kobo);
       },
       breakNextPayout: (how) => kora.next("POST /transactions/disburse", how === "timeout" ? { delayMs: 1_000 } : { status: 500 }),
+      testCompany: { rcNumber: "RC00000011", name: "John Doe Inc" },
+      bank: { code: "058", accountNumber: "0123456789" },
+    }),
+  },
+  {
+    name: "Paystack",
+    make: () => ({
+      provider: paystackProvider,
+      pay: (reference, kobo) => {
+        paystack.pay(reference, kobo);
+      },
+      breakNextPayout: (how) => paystack.next("POST /transfer", how === "timeout" ? { delayMs: 1_000 } : { status: 500 }),
       testCompany: { rcNumber: "RC00000011", name: "John Doe Inc" },
       bank: { code: "058", accountNumber: "0123456789" },
     }),
@@ -149,6 +164,7 @@ describe("payments stay with the provider that took them", () => {
   it("new payments use the configured provider, and the stored provider decides who is asked later", async () => {
     expect(payments().id).toBe("kora");
     expect(providerFor("kora")).toBe(koraProvider);
+    expect(providerFor("paystack")).toBe(paystackProvider);
     expect(() => providerFor("nobody")).toThrow(/Unknown payment provider/);
   });
 
