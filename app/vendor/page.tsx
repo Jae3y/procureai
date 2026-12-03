@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Notifications, SignOutButton, VendorInvitations, VendorProfileForm } from "@/components/account-dashboard";
+import { Notifications, SignOutButton, VendorInvitations, VendorProfileForm, VendorRecord } from "@/components/account-dashboard";
 import { ListingsManager } from "@/components/marketplace";
 import { SiteShell } from "@/components/site-shell";
 import { CATEGORIES } from "@/lib/domain/listings";
@@ -41,6 +41,7 @@ export default async function VendorDashboardPage() {
           You&apos;re paid through ProcureAI: 30% when the buyer&apos;s money is held (10% on your first 3 orders), the rest on delivery. <Link href="/account">Your buyer account</Link>
         </p>
         <Notifications rows={v.notifications} />
+        <VendorRecord v={v} />
         <VendorInvitations v={v} />
         <ListingsManager listings={v.listings} categories={CATEGORIES} />
         <VendorProfileForm profile={v.profile} pendingBank={v.pendingBank} twoStepOn={v.twoStepOn} banks={banks} banksError={banksError} />

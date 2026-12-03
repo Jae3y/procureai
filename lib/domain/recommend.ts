@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import type { Recommendation } from "@/lib/generated/prisma/client";
 import { DomainError, NotFoundError } from "./errors";
 import { specOf } from "./requests";
+import { previousSellersOf, vendorRecords } from "./vendor-record";
 import { requestEvent } from "./timeline";
 
 /** The latest verification for each vendor — what I1 also looks at. */
@@ -23,6 +24,10 @@ export async function recommend(requestId: string): Promise<Recommendation> {
   if (request.quotes.length === 0) throw new DomainError("no_quotes", "There are no quotes to compare yet.", 409);
 
   const latest = await latestVerifications(request.quotes.map((q) => q.vendorId));
+  // A demo purchase has no history to lean on; a real one prefers a seller who already delivered to this buyer, then one with a proven record.
+  const contactIds = request.isDemo ? [] : request.quotes.flatMap((q) => (q.vendor.contactId ? [q.vendor.contactId] : []));
+  const [records, previous] = await Promise.all([vendorRecords(contactIds), request.isDemo ? Promise.resolve(new Set<string>()) : previousSellersOf(request.buyerId)]);
+  const trustOf = (contactId: string | null): RankQuote["trusted"] => (!contactId ? null : previous.has(contactId) ? "REPEAT" : records.get(contactId)?.proven ? "PROVEN" : null);
   const quotes: RankQuote[] = request.quotes.map((q) => {
     const v = latest.get(q.vendorId);
     return {
@@ -36,6 +41,7 @@ export async function recommend(requestId: string): Promise<Recommendation> {
       totalKobo: q.totalKobo,
       meetsSpec: q.meetsSpec,
       readyDate: q.readyDate ? q.readyDate.toISOString().slice(0, 10) : null,
+      trusted: trustOf(q.vendor.contactId),
     };
   });
 

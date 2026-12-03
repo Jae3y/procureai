@@ -30,6 +30,11 @@ export type RankQuote = {
   totalKobo: Kobo | null;
   meetsSpec: boolean;
   readyDate: CivilDate | null;
+  /**
+   * Computed from real orders, never from anything the vendor wrote: REPEAT = delivered this buyer's earlier order,
+   * PROVEN = at least 3 completed orders with 90%+ finished without a dispute or refund.
+   */
+  trusted?: "REPEAT" | "PROVEN" | null;
 };
 
 export type RankResult = {
@@ -61,6 +66,19 @@ function byTotal(a: RankQuote, b: RankQuote): number {
   return (a.readyDate ?? "9999") < (b.readyDate ?? "9999") ? -1 : 1;
 }
 
+/** A trusted vendor beats the cheapest one only when it costs no more than this much extra (5%). */
+export const TRUST_PRICE_BAND_PCT = 5n;
+
+/** Within the cheapest quote's price band, a vendor who delivered before (or has a proven record) goes first. */
+function promoteTrusted(list: RankQuote[]): RankQuote[] {
+  const cheapest = list[0];
+  if (!cheapest || cheapest.totalKobo === null) return list;
+  const ceiling = cheapest.totalKobo * (100n + TRUST_PRICE_BAND_PCT);
+  const inBand = list.filter((q) => q.totalKobo !== null && q.totalKobo * 100n <= ceiling);
+  const pick = inBand.find((q) => q.trusted === "REPEAT") ?? inBand.find((q) => q.trusted === "PROVEN");
+  return pick && pick !== cheapest ? [pick, ...list.filter((q) => q !== pick)] : list;
+}
+
 function whyNot(q: RankQuote): string {
   const r = (q.failureReason ?? "").toLowerCase();
   if (q.verdict === "UNCHECKED") return "it hasn't been checked yet";
@@ -74,8 +92,8 @@ export function rankFallback(spec: Spec, quotes: RankQuote[]): Omit<RankResult, 
   const sorted = [...quotes].sort(byTotal);
   const ok = sorted.filter(eligible);
   const best = (list: RankQuote[]) => {
-    const ideal = list.filter((q) => withinBudget(q, spec) && onTime(q, spec));
-    return { ideal, rest: list.filter((q) => !ideal.includes(q)) };
+    const ideal = promoteTrusted(list.filter((q) => withinBudget(q, spec) && onTime(q, spec)));
+    return { ideal, rest: promoteTrusted(list.filter((q) => !ideal.includes(q))) };
   };
   // CAC-registered sellers come first; sellers verified through their bank account follow. Both can be chosen by the buyer.
   const registered = best(ok.filter((q) => !bankOnly(q)));
@@ -109,6 +127,11 @@ export function rankFallback(spec: Spec, quotes: RankQuote[]): Omit<RankResult, 
   } else {
     sentences.push(`${chosen.label} ${standing}.`);
   }
+  const cheaperSameKind = ok.find((q) => bankOnly(q) === bankOnly(chosen) && q.id !== chosen.id && q.totalKobo !== null && chosen.totalKobo !== null && q.totalKobo < chosen.totalKobo && withinBudget(q, spec) === withinBudget(chosen, spec));
+  if (chosen.trusted && cheaperSameKind && cheaperSameKind.totalKobo !== null && chosen.totalKobo !== null) {
+    const history = chosen.trusted === "REPEAT" ? "delivered your last order" : "has a proven record of finished orders on ProcureAI";
+    sentences.push(`${chosen.label} ${history} and costs only ${formatNaira(chosen.totalKobo - cheaperSameKind.totalKobo)} more than ${cheaperSameKind.label}.`);
+  }
   if (!withinBudget(chosen, spec) && chosen.totalKobo !== null) {
     sentences.push(`It is ${formatNaira(chosen.totalKobo - spec.budgetKobo)} over your budget; no verified vendor came in under it.`);
   }
@@ -135,6 +158,7 @@ export async function reviewAndRank(spec: Spec, quotes: RankQuote[]): Promise<Ra
           totalNaira: q.totalKobo === null ? null : koboToNairaDecimal(q.totalKobo),
           meetsSpec: q.meetsSpec,
           readyDate: q.readyDate,
+          history: q.trusted === "REPEAT" ? "delivered this buyer's earlier order" : q.trusted === "PROVEN" ? "proven record: 3+ finished orders, 90%+ without a dispute" : null,
         })),
       }),
       schema: AiRank,
@@ -153,6 +177,9 @@ export async function reviewAndRank(spec: Spec, quotes: RankQuote[]): Promise<Ra
     if (chosen && !onTime(chosen, spec) && !/deadline|late|after|delay/i.test(data.reasoning)) {
       return reject("AI chose a late vendor without saying so");
     }
+    // A vendor the buyer already trusts, within 5% of the cheapest price, is the rules' choice; the model cannot talk its way past that.
+    const preferred = fallback.chosenQuoteId ? byId.get(fallback.chosenQuoteId) : undefined;
+    if (chosen && preferred?.trusted && preferred.id !== chosen.id) return reject("AI skipped a trusted vendor who is within the price band");
     if (chosen && !data.reasoning.includes(chosen.label)) return reject("AI reasoning doesn't name its choice");
 
     // Complete and order the ranking: known ids only, nothing dropped, verified before unverified.

@@ -1,7 +1,9 @@
 import { inviteTokenFor, signRecordId } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import type { Account, OrderStatus, RequestStatus } from "@/lib/generated/prisma/client";
+import { STANDARD_STAGE1_BP, TRACK_RECORD_ORDERS } from "@/lib/domain/approve";
 import { applyDueBankChange } from "@/lib/domain/vendor-profiles";
+import { PROVEN_MIN_RELIABILITY_PCT, vendorRecord } from "@/lib/domain/vendor-record";
 import { formatNaira } from "@/lib/money";
 import { emailEnabled } from "@/lib/notify/email";
 import { lagosDay, lagosTime, orderRef } from "./format";
@@ -96,6 +98,8 @@ export type VendorDashboardView = {
   twoStepOn: boolean;
   invitations: Array<{ id: string; title: string; deadline: string; status: string; href: string; quoted: boolean; total: string | null }>;
   orders: Array<{ id: string; ref: string; title: string; amount: string; status: string; href: string }>;
+  /** What the vendor has won, been paid and delivered on ProcureAI, from real orders only. */
+  record: { ordersWon: number; completed: number; inProgress: number; received: string; reliability: string; onTime: string; proven: boolean; nextStep: string };
   /** The seller's marketplace products (removed ones are left out). */
   listings: Array<{ id: string; title: string; description: string; category: string; price: string; unit: string; minOrder: number; status: "ACTIVE" | "PAUSED"; hasPhoto: boolean }>;
 };
@@ -103,7 +107,7 @@ export type VendorDashboardView = {
 /** Everything goes through the vendor's own invite link, so the dashboard and a shared link show the same screen. */
 export async function buildVendorDashboard(account: Account & { vendorContactId: string }): Promise<VendorDashboardView> {
   await applyDueBankChange(account.vendorContactId);
-  const [notifications, contact, vendors, listings] = await Promise.all([
+  const [notifications, contact, vendors, listings, record] = await Promise.all([
     notificationsOf(account.id),
     db().vendorContact.findUniqueOrThrow({ where: { id: account.vendorContactId } }),
     db().vendor.findMany({
@@ -117,6 +121,7 @@ export async function buildVendorDashboard(account: Account & { vendorContactId:
       orderBy: { createdAt: "desc" },
       select: { id: true, title: true, description: true, category: true, priceKobo: true, unit: true, minOrder: true, status: true, photoType: true },
     }),
+    vendorRecord(account.vendorContactId),
   ]);
   const titleOf = (v: (typeof vendors)[number]) => `${v.request.quantity.toLocaleString("en-NG")} × ${v.request.item}`;
   const hrefOf = (v: (typeof vendors)[number]) => `/v/${inviteTokenFor(v.request.id, v.label)}`;
@@ -154,6 +159,20 @@ export async function buildVendorDashboard(account: Account & { vendorContactId:
       const o = v.request.order;
       return o && o.vendorId === v.id ? [{ id: o.id, ref: orderRef(o.number), title: titleOf(v), amount: formatNaira(o.amountKobo), status: ORDER_WORDS[o.status].replace("your payment", "the buyer's payment"), href: hrefOf(v) }] : [];
     }),
+    record: {
+      ordersWon: record.ordersWon,
+      completed: record.completed,
+      inProgress: record.inProgress,
+      received: formatNaira(record.receivedKobo),
+      reliability: record.reliabilityPct === null ? "Not yet" : `${record.reliabilityPct}%`,
+      onTime: record.delivered === 0 ? "Not yet" : `${record.deliveredOnTime} of ${record.delivered}`,
+      proven: record.proven,
+      nextStep: record.proven
+        ? "Proven vendor: buyers who see two similar prices lean towards you."
+        : record.completed >= TRACK_RECORD_ORDERS
+          ? `Keep ${PROVEN_MIN_RELIABILITY_PCT}% or more of your orders finishing without a dispute to become a proven vendor.`
+          : `Finish ${TRACK_RECORD_ORDERS - record.completed} more order${TRACK_RECORD_ORDERS - record.completed === 1 ? "" : "s"} to become a proven vendor and get paid ${STANDARD_STAGE1_BP / 100}% up front.`,
+    },
     listings: listings.map((l) => ({
       id: l.id,
       title: l.title,

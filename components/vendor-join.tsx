@@ -95,7 +95,8 @@ export function VendorJoin({ banks, banksError, signedInEmail }: { banks: Array<
           <h1>Register once. Get paid before you start.</h1>
           <p className="note" style={{ margin: "4px 0 8px" }}>
             Buyers type what they need and ProcureAI sends the request to registered vendors who sell it. You reply in your own words. When a buyer picks you, 30% goes to your
-            business account as soon as their payment is confirmed (10% on your first 3 orders), and the rest is held for you until delivery. Registering is free.
+            business account as soon as their payment is confirmed (10% on your first 3 orders), and the rest is held for you until delivery. Every finished order builds a record of
+            deliveries and payments that you can show to other buyers, and buyers who ordered from you before ask you first. Registering is free.
           </p>
           {field("businessName", "Business name", { autoComplete: "organization" })}
           {field("phone", "Phone (where buyers' requests reach you)", { type: "tel", inputMode: "tel", autoComplete: "tel", placeholder: "0803 412 7781" })}

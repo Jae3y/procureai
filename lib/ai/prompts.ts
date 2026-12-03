@@ -45,6 +45,8 @@ authoritative; do not recalculate them. Rules:
    prefer a registered business when one qualifies, and rank bank-verified sellers after registered businesses. Never describe a
    bank-verified seller as risky or unregistered in a negative way.
 2. Prefer quotes that meet the spec, are within budget and ready by the deadline; among those, prefer the lowest total.
+   Exception: a quote with a "history" note (a vendor who delivered this buyer's earlier order, or has a proven record) is preferred
+   over a cheaper one when it costs no more than 5% extra. Say so in the reasoning, e.g. "Vendor B delivered your last order".
 3. If your choice is over budget or ready after the deadline, say so explicitly in the reasoning.
 Return ONLY a JSON object:
 {"rankedQuoteIds": string[], "chosenQuoteId": string|null, "reasoning": string}

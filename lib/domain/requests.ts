@@ -10,6 +10,7 @@ import type { Request } from "@/lib/generated/prisma/client";
 import { notify } from "@/lib/notify/notifications";
 import { DomainError, NotFoundError } from "./errors";
 import { normalizeNigerianPhone } from "./vendor-profiles";
+import { previousSellersOf } from "./vendor-record";
 import { requestEvent } from "./timeline";
 
 /**
@@ -82,6 +83,9 @@ export async function createRequest(input: { rawText: string; buyerId: string; i
   return request;
 }
 
+/** At most this many earlier sellers jump the queue, so a reorder still gets competing quotes. */
+const MAX_REPEAT_SELLERS = 2;
+
 export type Invite = { vendorId: string; label: string; phone: string; businessName: string; token: string };
 
 /**
@@ -109,8 +113,14 @@ export async function inviteVendors(requestId: string, opts: { pinnedContactId?:
   const directory = await db().vendorContact.findMany({ where: directoryFilter(request.isDemo), orderBy: { createdAt: "asc" }, include: { account: { select: { id: true } } } });
   const pinned = opts.pinnedContactId ? directory.find((c) => c.id === opts.pinnedContactId) : undefined;
   if (opts.pinnedContactId && !pinned) throw new DomainError("seller_unavailable", "This seller isn't taking requests right now.", 409);
-  const others = opts.onlyPinned ? [] : shortlist(directory.filter((c) => c.id !== pinned?.id), request.item, pinned ? MAX_SHORTLIST - 1 : MAX_SHORTLIST);
-  const contacts = pinned ? [pinned, ...others] : others;
+  // Sellers who already delivered to this buyer are asked first (after a pinned seller), so a reorder goes to who earned it.
+  const previousIds = opts.onlyPinned || request.isDemo ? new Set<string>() : await previousSellersOf(request.buyerId);
+  const taken = new Set<string>(pinned ? [pinned.id] : []);
+  const repeat = shortlist(directory.filter((c) => previousIds.has(c.id) && !taken.has(c.id)), request.item, MAX_REPEAT_SELLERS);
+  for (const c of repeat) taken.add(c.id);
+  const first = [...(pinned ? [pinned] : []), ...repeat];
+  const others = opts.onlyPinned ? [] : shortlist(directory.filter((c) => !taken.has(c.id)), request.item, MAX_SHORTLIST - first.length);
+  const contacts = [...first, ...others];
   if (contacts.length === 0 && request.isDemo) {
     await db().request.update({ where: { id: requestId }, data: { status: "DRAFT" } }); // nothing was asked: let them try again
     throw new DomainError("no_vendors", "There are no vendors in the directory to ask yet.", 409);

@@ -372,6 +372,35 @@ function EmailChoices({ v }: { v: AccountView }) {
   );
 }
 
+/** The vendor's own track record: a free trade reference built only from real orders. */
+export function VendorRecord({ v }: { v: VendorDashboardView }) {
+  const r = v.record;
+  const stats: Array<[string, string]> = [
+    ["Orders won", String(r.ordersWon)],
+    ["Completed", String(r.completed)],
+    ["Paid to you", r.received],
+    ["Finished without a dispute", r.reliability],
+    ["Delivered on time", r.onTime],
+  ];
+  return (
+    <div className="account-block">
+      <div className="account-block-head">
+        <h2>Your record</h2>
+        {r.proven ? <span className="founding-badge">Proven vendor</span> : null}
+      </div>
+      <ul className="account-list">
+        {stats.map(([label, value]) => (
+          <li key={label}>
+            <span>{label}</span>
+            <strong className="mono" style={{ whiteSpace: "nowrap" }}>{value}</strong>
+          </li>
+        ))}
+      </ul>
+      <p className="note">{r.nextStep} Built only from real orders, so it can&apos;t be bought or edited.</p>
+    </div>
+  );
+}
+
 export function VendorInvitations({ v }: { v: VendorDashboardView }) {
   return (
     <>

@@ -682,6 +682,18 @@ export function HomePage({ signedIn = false, examples }: { signedIn?: boolean; e
                 Register once. After that, “₦4,200 each, 300 pieces, ready Friday” is a whole quote. No app to install.
               </p>
             </div>
+            <div style={{ borderTop: "1px solid var(--on-ink-line)", paddingTop: 24 }}>
+              <div style={{ font: "600 26px/1.1 var(--font-display)", letterSpacing: "-0.025em" }}>A record you can show</div>
+              <p style={{ margin: "12px 0 0", font: "400 17px/1.55 var(--font-body)", color: "var(--on-ink-soft)" }}>
+                Every finished order adds to a record of orders won, money received and deliveries on time. It comes only from real orders, so a bank or a bigger buyer can trust it. Vendors with a proven record are preferred when prices are close.
+              </p>
+            </div>
+            <div style={{ borderTop: "1px solid var(--on-ink-line)", paddingTop: 24 }}>
+              <div style={{ font: "600 26px/1.1 var(--font-display)", letterSpacing: "-0.025em" }}>Repeat buyers come back to you</div>
+              <p style={{ margin: "12px 0 0", font: "400 17px/1.55 var(--font-body)", color: "var(--on-ink-soft)" }}>
+                When a buyer orders again, the vendor who delivered last time is asked first and is preferred when the price is close. You keep the customers you earn, and you never pay for ads.
+              </p>
+            </div>
           </div>
           <p style={{ margin: "48px 0 0", font: "400 17px/1.55 var(--font-body)", color: "var(--on-ink-soft)", maxWidth: "62ch" }}>
             Buyers can only choose businesses that have been verified, so you&apos;re never up against a vendor who can&apos;t prove who they are. Registering is free, and no vendor can pay to be ranked higher.
