@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { marketMetadata, organizationJsonLd, pageMetadata, productJsonLd, serializeJsonLd, snippet } from "@/lib/seo";
+import { articleJsonLd, marketMetadata, organizationJsonLd, pageMetadata, productJsonLd, serializeJsonLd, snippet } from "@/lib/seo";
 
 describe("pageMetadata", () => {
   it("sets canonical, Open Graph and Twitter tags from one title and description", () => {
@@ -114,5 +114,15 @@ describe("marketMetadata", () => {
       expect(d.length).toBeLessThanOrEqual(160);
       expect(d).not.toMatch(/kora/i);
     }
+  });
+});
+
+describe("articleJsonLd", () => {
+  it("gives Google full date-times and a named author and publisher on the page itself", () => {
+    const a = articleJsonLd({ path: "/guides/x", headline: "H", description: "D", datePublished: "2026-12-02", dateModified: "2026-12-02T15:30:00+01:00" }) as Record<string, Record<string, unknown> | string>;
+    expect(a.datePublished).toBe("2026-12-02T09:00:00+01:00");
+    expect(a.dateModified).toBe("2026-12-02T15:30:00+01:00");
+    expect(a.author).toMatchObject({ "@type": "Organization", name: "ProcureAI", url: "https://procureai.com.ng" });
+    expect(a.publisher).toMatchObject({ name: "ProcureAI", logo: { url: "https://procureai.com.ng/icon.svg" } });
   });
 });

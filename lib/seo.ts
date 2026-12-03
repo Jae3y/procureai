@@ -167,13 +167,22 @@ export function articleJsonLd(a: { path: string; headline: string; description: 
     description: a.description,
     url: absoluteUrl(a.path),
     mainEntityOfPage: absoluteUrl(a.path),
-    datePublished: a.datePublished,
-    dateModified: a.dateModified,
+    datePublished: lagosDateTime(a.datePublished),
+    dateModified: lagosDateTime(a.dateModified),
     inLanguage: "en-NG",
-    author: { "@id": ORG_ID },
-    publisher: { "@id": ORG_ID },
+    // Spelled out, not just {"@id"}: the full Organization is only on the homepage, and Google reads each page alone.
+    author: { "@type": "Organization", "@id": ORG_ID, name: "ProcureAI", url: SITE_URL },
+    publisher: { "@type": "Organization", "@id": ORG_ID, name: "ProcureAI", url: SITE_URL, logo: { "@type": "ImageObject", url: `${SITE_URL}/icon.svg` } },
     image: `${SITE_URL}/opengraph-image`,
   };
+}
+
+/**
+ * A full date-time with Nigeria's time zone, which Google expects for article dates. A plain day ("2026-12-02") is
+ * read as 9am Lagos time (West Africa Time, UTC+1, no daylight saving).
+ */
+export function lagosDateTime(value: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T09:00:00+01:00` : value;
 }
 
 /**
