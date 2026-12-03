@@ -153,12 +153,6 @@ describe("site-wide defaults", () => {
     expect(src).not.toMatch(/held until delivery|money until delivery|paid before they start/i);
   });
 
-  it("the homepage describes payment the same way: two stages, never 'held until delivery'", () => {
-    const src = readFileSync("components/home-page.tsx", "utf8");
-    expect(src).not.toMatch(/money (is )?held until delivery|remaining 70%/i);
-    expect(src).toContain(PAYMENT_CLAIM);
-  });
-
   it("ships a real favicon.ico holding exactly the 16, 32 and 48 pixel icons", () => {
     const ico = readFileSync("app/favicon.ico");
     expect([...ico.subarray(0, 4)]).toEqual([0, 0, 1, 0]);

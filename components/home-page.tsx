@@ -61,7 +61,7 @@ const FAQS = [
   },
   {
     q: "The vendor never delivers.",
-    a: "Your delivery code is never entered, so the rest of the money never leaves the held account. You can dispute and request a full refund of what remains.",
+    a: "If they never deliver, you never enter your delivery code and the rest of the money stays held. If they say they delivered and you disagree, report a problem during the review period shown on your order: payouts freeze and a person at ProcureAI decides what happens to the money still held.",
   },
   {
     q: "I send the wrong amount.",
