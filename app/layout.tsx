@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
   // Google Search Console ownership check (public by design). A meta tag is not a script, so the CSP doesn't affect it.
   verification: { google: "2D6vGRG-zcpkR7OoLnAIU-AZZK320KpZXh9HWZAeeK4" },
-  description: "Buy from vendors you don't know yet without the gamble. ProcureAI checks every vendor, holds your money until delivery, and gets vendors paid before they start.",
+  description: "Buy from vendors you don't know yet without the gamble. ProcureAI checks every vendor and pays them in two stages: a first part to start, the rest on delivery.",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#F6F3EC" };

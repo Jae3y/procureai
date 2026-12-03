@@ -19,7 +19,7 @@ export default function Image() {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
           <div style={{ fontSize: 76, fontWeight: 700, lineHeight: 1.02, letterSpacing: -3 }}>Buy from vendors you don&apos;t know yet.</div>
-          <div style={{ fontSize: 32, color: "#5E5B52", lineHeight: 1.3 }}>Every vendor checked. Your money held until delivery. Vendors paid before they start.</div>
+          <div style={{ fontSize: 32, color: "#5E5B52", lineHeight: 1.3 }}>Every vendor checked. Paid in two stages: a first part to start, the rest on delivery.</div>
         </div>
         <div style={{ display: "flex", gap: 16, fontSize: 24, color: "#1F7A4D", fontWeight: 600 }}>procureai.com.ng</div>
       </div>

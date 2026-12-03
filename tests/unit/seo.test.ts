@@ -133,3 +133,26 @@ describe("articleJsonLd", () => {
     expect(lagosDateTime("2026-12-02T15:30:00+01:00")).toBe("2026-12-02T15:30:00+01:00");
   });
 });
+
+describe("site-wide defaults", () => {
+  it("the fallback description fits a search snippet and doesn't promise that all money is held until delivery", () => {
+    const src = readFileSync("app/layout.tsx", "utf8");
+    const description = /description: "([^"]*)"/.exec(src)?.[1] ?? "";
+    expect(description.length).toBeGreaterThanOrEqual(50);
+    expect(description.length).toBeLessThanOrEqual(160);
+    expect(description).not.toMatch(/until delivery,|money until delivery|held until delivery/i);
+    expect(description).toMatch(/two stages/);
+  });
+
+  it("the share image says the same thing as the description", () => {
+    const src = readFileSync("app/opengraph-image.tsx", "utf8");
+    expect(src).toMatch(/two stages/);
+    expect(src).not.toMatch(/money held until delivery/i);
+  });
+
+  it("ships a real favicon.ico (an ICO file holding 16, 32 and 48 pixel icons)", () => {
+    const ico = readFileSync("app/favicon.ico");
+    expect([...ico.subarray(0, 4)]).toEqual([0, 0, 1, 0]);
+    expect(ico.readUInt16LE(4)).toBe(3);
+  });
+});
