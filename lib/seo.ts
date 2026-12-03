@@ -84,6 +84,8 @@ export function absoluteUrl(path: string): string {
 type JsonLd = Record<string, unknown>;
 
 const ORG_ID = `${SITE_URL}/#organization`;
+/** app/apple-icon.tsx: a 180x180 PNG of the mark (Google wants logos of at least 112x112). */
+const LOGO_URL = `${SITE_URL}/apple-icon`;
 const SITE_ID = `${SITE_URL}/#website`;
 
 export function organizationJsonLd(): JsonLd {
@@ -94,7 +96,7 @@ export function organizationJsonLd(): JsonLd {
     name: "ProcureAI",
     legalName: COMPANY_NAME,
     url: SITE_URL,
-    logo: `${SITE_URL}/icon.svg`,
+    logo: LOGO_URL,
     email: SUPPORT_EMAIL,
     areaServed: { "@type": "Country", name: "Nigeria" },
     contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: SUPPORT_EMAIL, areaServed: "NG", availableLanguage: "en" },
@@ -172,17 +174,19 @@ export function articleJsonLd(a: { path: string; headline: string; description: 
     inLanguage: "en-NG",
     // Spelled out, not just {"@id"}: the full Organization is only on the homepage, and Google reads each page alone.
     author: { "@type": "Organization", "@id": ORG_ID, name: "ProcureAI", url: SITE_URL },
-    publisher: { "@type": "Organization", "@id": ORG_ID, name: "ProcureAI", url: SITE_URL, logo: { "@type": "ImageObject", url: `${SITE_URL}/icon.svg` } },
+    publisher: { "@type": "Organization", "@id": ORG_ID, name: "ProcureAI", url: SITE_URL, logo: { "@type": "ImageObject", url: LOGO_URL, width: 180, height: 180 } },
     image: `${SITE_URL}/opengraph-image`,
   };
 }
 
 /**
  * A full date-time with Nigeria's time zone, which Google expects for article dates. A plain day ("2026-12-02") is
- * read as 9am Lagos time (West Africa Time, UTC+1, no daylight saving).
+ * read as 9am Lagos time; a time without a zone is taken as Lagos time (West Africa Time, UTC+1, no daylight saving).
  */
 export function lagosDateTime(value: string): string {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T09:00:00+01:00` : value;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return `${value}T09:00:00+01:00`;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value)) return `${value}${value.length === 16 ? ":00" : ""}+01:00`;
+  return value;
 }
 
 /**

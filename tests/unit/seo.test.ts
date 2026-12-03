@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { articleJsonLd, marketMetadata, organizationJsonLd, pageMetadata, productJsonLd, serializeJsonLd, snippet } from "@/lib/seo";
+import { articleJsonLd, lagosDateTime, marketMetadata, organizationJsonLd, pageMetadata, productJsonLd, serializeJsonLd, snippet } from "@/lib/seo";
 
 describe("pageMetadata", () => {
   it("sets canonical, Open Graph and Twitter tags from one title and description", () => {
@@ -119,10 +119,17 @@ describe("marketMetadata", () => {
 
 describe("articleJsonLd", () => {
   it("gives Google full date-times and a named author and publisher on the page itself", () => {
-    const a = articleJsonLd({ path: "/guides/x", headline: "H", description: "D", datePublished: "2026-12-02", dateModified: "2026-12-02T15:30:00+01:00" }) as Record<string, Record<string, unknown> | string>;
+    const a = articleJsonLd({ path: "/guides/x", headline: "H", description: "D", datePublished: "2026-12-02", dateModified: "2026-12-05" }) as Record<string, Record<string, unknown> | string>;
     expect(a.datePublished).toBe("2026-12-02T09:00:00+01:00");
-    expect(a.dateModified).toBe("2026-12-02T15:30:00+01:00");
+    expect(a.dateModified).toBe("2026-12-05T09:00:00+01:00");
     expect(a.author).toMatchObject({ "@type": "Organization", name: "ProcureAI", url: "https://procureai.com.ng" });
-    expect(a.publisher).toMatchObject({ name: "ProcureAI", logo: { url: "https://procureai.com.ng/icon.svg" } });
+    expect(a.publisher).toMatchObject({ name: "ProcureAI", logo: { url: "https://procureai.com.ng/apple-icon", width: 180, height: 180 } });
+  });
+
+  it("adds Lagos time to timestamps without a zone and leaves zoned ones alone", () => {
+    expect(lagosDateTime("2026-12-02T15:30")).toBe("2026-12-02T15:30:00+01:00");
+    expect(lagosDateTime("2026-12-02T15:30:45")).toBe("2026-12-02T15:30:45+01:00");
+    expect(lagosDateTime("2026-12-02T15:30:00Z")).toBe("2026-12-02T15:30:00Z");
+    expect(lagosDateTime("2026-12-02T15:30:00+01:00")).toBe("2026-12-02T15:30:00+01:00");
   });
 });
