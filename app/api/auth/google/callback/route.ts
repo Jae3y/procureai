@@ -4,7 +4,9 @@ import { safeEqual } from "@/lib/crypto";
 import { completeLogin, googleSignIn } from "@/lib/domain/accounts";
 import { DomainError } from "@/lib/domain/errors";
 import { env } from "@/lib/env";
+import { runAfterResponse } from "@/lib/http/after";
 import { rateLimit } from "@/lib/http/rate-limit";
+import { sendWelcomeNow } from "@/lib/notify/lifecycle";
 import { accountSessionCookie, clearLoginTicketCookie, clearOauthCookie, clientIp, loginTicketCookie, oauthStateFrom } from "@/lib/http/session";
 import { log } from "@/lib/log";
 
@@ -34,7 +36,10 @@ export async function GET(req: Request): Promise<Response> {
     const profile = await verifyGoogleIdToken(idToken, { nonce: saved.nonce });
     const { account, created } = await googleSignIn(profile, attributionFrom(req));
     // This call opened the account: the next page fires GA's sign_up event once, even if finishing the login fails below.
-    if (created) signupFlag = [signupEventCookie("google", env().APP_BASE_URL.startsWith("https://"))];
+    if (created) {
+      signupFlag = [signupEventCookie("google", env().APP_BASE_URL.startsWith("https://"))];
+      runAfterResponse("welcome-email", () => sendWelcomeNow(account.id));
+    }
     if (account.totpEnabledAt) {
       // Google proves who you are; two-step sign-in, once switched on, is still asked for.
       return go(`/login?step=code&next=${encodeURIComponent(saved.next)}`, [clear, loginTicketCookie(account.id), ...signupFlag]);

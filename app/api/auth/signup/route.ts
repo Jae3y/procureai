@@ -9,6 +9,8 @@ import { normalizeEmail, signUp } from "@/lib/domain/accounts";
 import { DomainError } from "@/lib/domain/errors";
 import { normalizeNigerianPhone } from "@/lib/domain/vendor-profiles";
 import { route } from "@/lib/http/route";
+import { runAfterResponse } from "@/lib/http/after";
+import { sendWelcomeNow } from "@/lib/notify/lifecycle";
 import { accountSessionCookie } from "@/lib/http/session";
 
 export const runtime = "nodejs";
@@ -70,6 +72,7 @@ export const POST = route<z.output<typeof Body>>(
       marketingOptIn: input.marketingOptIn,
       attribution: attributionFrom(req),
     });
+    runAfterResponse("welcome-email", () => sendWelcomeNow(account.id));
     return { status: 201, body: { ok: true, intent: input.intent }, cookies: [accountSessionCookie(account), signupEventCookie("email", env().APP_BASE_URL.startsWith("https://"))] };
   },
 );

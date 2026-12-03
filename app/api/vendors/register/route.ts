@@ -9,6 +9,8 @@ import { DomainError } from "@/lib/domain/errors";
 import { registerVendor } from "@/lib/domain/vendor-profiles";
 import { accountFrom, accountSessionCookie } from "@/lib/http/session";
 import { route } from "@/lib/http/route";
+import { runAfterResponse } from "@/lib/http/after";
+import { sendWelcomeNow } from "@/lib/notify/lifecycle";
 import { optionalRcNumber, ownerNameField, requireOwnerNameWithoutRc } from "@/lib/http/seller-fields";
 
 export const runtime = "nodejs";
@@ -48,6 +50,8 @@ export const POST = route<z.output<typeof Body>>(
     const account = signedIn ?? (password ? await signUp({ name: created.businessName, email: input.email, password, signupMethod: "vendor", attribution }) : null);
     if (!account) return { status: 201, body: created };
     await db().account.update({ where: { id: account.id }, data: { vendorContactId: created.id } });
+    // A new account gets the vendor welcome now that it's linked to the business (a signed-in buyer already had theirs).
+    if (!signedIn) runAfterResponse("welcome-email", () => sendWelcomeNow(account.id));
     return { status: 201, body: created, cookies: signedIn ? [] : [accountSessionCookie(account), signupEventCookie("email", env().APP_BASE_URL.startsWith("https://"))] };
   },
 );

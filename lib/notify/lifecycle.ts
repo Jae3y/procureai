@@ -5,6 +5,7 @@ import { log } from "@/lib/log";
 import type { Account } from "@/lib/generated/prisma/client";
 import { type Email, emailEnabled, sendEmail } from "./email";
 import type { EmailContent } from "./email-template";
+import { dueOnboardingEmails, type OnboardingKind, onboardingContext, onboardingOn, welcomeDraft } from "./onboarding";
 
 /**
  * Warm, rare, human emails. The rules, which are also the product promise:
@@ -20,8 +21,9 @@ export const MAX_PER_PASS = 40;
 export const MARKETING_GAP_DAYS = 7;
 const DAY = 86_400_000;
 
-export type LifecycleKind = "welcome" | "checkin" | "hello" | "tip";
-const MARKETING: readonly LifecycleKind[] = ["hello", "tip"];
+export type LifecycleKind = "welcome" | "checkin" | "hello" | "tip" | OnboardingKind;
+/** Kinds that count towards the one-a-week gap. The onboarding nudge and tips count, so no older tip lands right after them. */
+const MARKETING: readonly LifecycleKind[] = ["hello", "tip", "onboard_nudge", "onboard_tips"];
 
 export const TIPS: ReadonlyArray<{ heading: string; body: string[] }> = [
   {
@@ -135,12 +137,17 @@ export async function dueLifecycleEmails(now = new Date()): Promise<Array<{ acco
   const live = { deletionRequestedAt: null, emailsOffAt: null };
   const month = now.toISOString().slice(0, 7);
 
-  // 1. Welcome: new accounts, an hour after sign-up and not after two weeks (a late welcome would feel odd).
-  const fresh = await db().account.findMany({
-    where: { ...live, createdAt: { lte: new Date(now.getTime() - 3_600_000), gte: new Date(now.getTime() - 14 * DAY) }, lifecycleEmails: { none: { kind: "welcome" } } },
-    take: MAX_PER_PASS,
-  });
-  for (const account of fresh) out.push({ account, draft: welcome(account) });
+  // 0. Onboarding (LIFECYCLE_EMAILS=true): welcome, day-2 nudge, day-5 tips. It replaces the older welcome below.
+  if (onboardingOn()) {
+    out.push(...(await dueOnboardingEmails(now, MAX_PER_PASS)));
+  } else {
+    // 1. Welcome: new accounts, an hour after sign-up and not after two weeks (a late welcome would feel odd).
+    const fresh = await db().account.findMany({
+      where: { ...live, createdAt: { lte: new Date(now.getTime() - 3_600_000), gte: new Date(now.getTime() - 14 * DAY) }, lifecycleEmails: { none: { kind: { in: ["welcome", "onboard_welcome"] } } } },
+      take: MAX_PER_PASS,
+    });
+    for (const account of fresh) out.push({ account, draft: welcome(account) });
+  }
 
   // 2. Check-in: three days after an order completes, to its buyer, once per order.
   const done = await db().order.findMany({
@@ -179,6 +186,35 @@ export async function dueLifecycleEmails(now = new Date()): Promise<Array<{ acco
   return out;
 }
 
+/**
+ * Record first (the unique key on account + kind + ref is the lock), send second: a crash can cost one email,
+ * never send two. If the provider refuses, the record is removed so a later pass can try again.
+ */
+async function deliver(account: Account, draft: Draft): Promise<"sent" | "duplicate" | "failed"> {
+  try {
+    await db().lifecycleEmail.create({ data: { accountId: account.id, kind: draft.kind, ref: draft.ref } });
+  } catch {
+    return "duplicate";
+  }
+  const mail: Email = { to: account.email, subject: draft.subject, content: { ...draft.content, unsubscribeUrl: unsubscribeUrl(account.id) } };
+  if (await sendEmail(mail)) return "sent";
+  await db().lifecycleEmail.deleteMany({ where: { accountId: account.id, kind: draft.kind, ref: draft.ref } });
+  return "failed";
+}
+
+/**
+ * The onboarding welcome, sent straight after sign-up (call it with runAfterResponse, after the account is
+ * fully set up, e.g. linked to its vendor profile). Does nothing unless LIFECYCLE_EMAILS=true. If it fails,
+ * the daily pass sends it within WELCOME_WINDOW_MS; the shared record means it never goes twice.
+ */
+export async function sendWelcomeNow(accountId: string): Promise<"sent" | "duplicate" | "failed" | "off"> {
+  if (!onboardingOn()) return "off";
+  const account = await db().account.findUnique({ where: { id: accountId } });
+  if (!account || account.deletionRequestedAt || account.emailsOffAt) return "off";
+  if (await db().lifecycleEmail.findFirst({ where: { accountId, kind: { in: ["welcome", "onboard_welcome"] } } })) return "duplicate";
+  return deliver(account, welcomeDraft(await onboardingContext(account)));
+}
+
 let lastPass = 0;
 
 /** One daily pass: send what is due, record each so it can never repeat. Safe to call often; it self-limits. */
@@ -194,20 +230,8 @@ export async function runLifecycle(now = new Date(), opts: { force?: boolean } =
   let sent = 0;
   let skipped = 0;
   for (const { account, draft } of due.slice(0, MAX_PER_PASS)) {
-    // Record first (the unique key is the lock), send second: a crash can cost one email, never send two.
-    try {
-      await db().lifecycleEmail.create({ data: { accountId: account.id, kind: draft.kind, ref: draft.ref } });
-    } catch {
-      skipped += 1;
-      continue;
-    }
-    const mail: Email = { to: account.email, subject: draft.subject, content: { ...draft.content, unsubscribeUrl: unsubscribeUrl(account.id) } };
-    if (await sendEmail(mail)) sent += 1;
-    else {
-      // Provider refused: free the slot so tomorrow's pass can try again.
-      await db().lifecycleEmail.deleteMany({ where: { accountId: account.id, kind: draft.kind, ref: draft.ref } });
-      skipped += 1;
-    }
+    if ((await deliver(account, draft)) === "sent") sent += 1;
+    else skipped += 1;
   }
   if (sent || skipped) log.info({ sent, skipped }, "lifecycle emails");
   return { sent, skipped };
