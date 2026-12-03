@@ -8,6 +8,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/forgot",
   title: "Reset your password · ProcureAI",
   description: "Forgot your ProcureAI password? Enter your email address to set a new one.",
+  noindex: true,
 });
 
 export default function ForgotPage() {
