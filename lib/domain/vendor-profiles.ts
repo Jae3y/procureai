@@ -1,3 +1,4 @@
+import type { Attribution } from "@/lib/attribution";
 import { db, transaction } from "@/lib/db";
 import type { Account } from "@/lib/generated/prisma/client";
 import { claimFoundingSpot } from "@/lib/founding";
@@ -36,7 +37,8 @@ export function normalizeNigerianPhone(raw: string): string {
   return `+234 ${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6)}`;
 }
 
-export async function registerVendor(input: VendorRegistration): Promise<{ id: string; businessName: string; foundingNumber: number | null }> {
+/** `attribution` is the visitor's first touch (lib/attribution.ts), kept for the growth stats' per-post and per-creator counts. */
+export async function registerVendor(input: VendorRegistration, attribution?: Attribution): Promise<{ id: string; businessName: string; foundingNumber: number | null }> {
   if (!input.consent) throw new DomainError("consent_required", "Tick the box to let ProcureAI check your business and bank account.", 400);
   const phone = normalizeNigerianPhone(input.phone);
   const profile = {
@@ -49,6 +51,7 @@ export async function registerVendor(input: VendorRegistration): Promise<{ id: s
     accountNumber: input.accountNumber.trim(),
     email: input.email.trim().toLowerCase(),
     registeredAt: new Date(),
+    ...attribution,
   };
   const taken = () => new DomainError("already_registered", "This phone number is already registered on ProcureAI. Sign in to change your details.", 409);
   const existing = await db().vendorContact.findUnique({ where: { phone } });

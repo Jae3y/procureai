@@ -141,6 +141,10 @@ model Account {
   utmSource           String?
   utmMedium           String?
   utmCampaign         String?
+  /// utm_content: the Growth Engine's post id, so a sign-up traces to one post.
+  utmContent          String?
+  /// A creator's referral code from a ?ref= link (3-24 of a-z, 0-9, -).
+  ref                 String?
   referrerHost        String?
   /// Opted in to product news. NDPA: marketing needs a separate, unticked-by-default consent.
   marketingConsentAt  DateTime?
@@ -234,6 +238,13 @@ model VendorContact {
   foundingNumber         Int?      @unique
   /// The scripted demo vendors. They never receive a real purchase, and real vendors never receive a demo one.
   isDemo                 Boolean   @default(false)
+  /// First-touch attribution from the pai_ft cookie when the vendor registered (same meaning as on Account). Aggregated only.
+  utmSource              String?
+  utmMedium              String?
+  utmCampaign            String?
+  utmContent             String?
+  ref                    String?
+  referrerHost           String?
   account                Account?
   listings               Listing[]
 }

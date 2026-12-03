@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { attributionFromLanding, cleanTag, decodeAttribution, encodeAttribution, referrerHostOf } from "@/lib/attribution";
+import { attributionFromLanding, cleanRef, cleanTag, decodeAttribution, encodeAttribution, referrerHostOf } from "@/lib/attribution";
 import { parseEnv } from "@/lib/env";
-import { lagosDayRange, parseDay, sourceKey, yesterdayInLagos } from "@/lib/growth-stats";
+import { lagosDayRange, parseDay, sourceKey, tagKey, yesterdayInLagos } from "@/lib/growth-stats";
 
 describe("growth stats: Lagos calendar days", () => {
   it("accepts only real YYYY-MM-DD dates", () => {
@@ -35,10 +35,40 @@ describe("growth stats: source keys", () => {
   });
 });
 
+describe("growth stats: campaign, post and ref keys", () => {
+  it("shows tags up to 80 characters; untagged is unknown; anything risky is other", () => {
+    expect(tagKey("post_8f3a-01")).toBe("post_8f3a-01");
+    expect(tagKey("ada-creates")).toBe("ada-creates");
+    expect(tagKey("p".repeat(80))).toBe("p".repeat(80));
+    expect(tagKey(null)).toBe("unknown");
+    expect(tagKey("")).toBe("unknown");
+    for (const risky of ["p".repeat(81), "08031234567", "call-2348031234567", "__proto__", "Upper", "has space"]) expect(tagKey(risky)).toBe("other");
+  });
+});
+
 describe("first-touch attribution", () => {
   it("takes the utm tags from the landing URL, cleaned and lower-cased", () => {
     const a = attributionFromLanding(new URL("https://procureai.com.ng/?utm_source=Instagram&utm_medium=Social Bio&utm_campaign=launch<script>"), null, "procureai.com.ng");
-    expect(a).toEqual({ utmSource: "instagram", utmMedium: "social_bio", utmCampaign: "launchscript", referrerHost: null });
+    expect(a).toEqual({ utmSource: "instagram", utmMedium: "social_bio", utmCampaign: "launchscript", utmContent: null, ref: null, referrerHost: null });
+  });
+
+  it("keeps utm_content (the post id) and a valid creator ref; a ref alone is a tagged landing", () => {
+    const a = attributionFromLanding(new URL("https://procureai.com.ng/?utm_source=x&utm_content=Post_8f3a-01&ref=Ada-Creates"), "https://www.google.com/", "procureai.com.ng");
+    expect(a).toMatchObject({ utmSource: "x", utmContent: "post_8f3a-01", ref: "ada-creates", referrerHost: null });
+    expect(attributionFromLanding(new URL("https://procureai.com.ng/?ref=chidi01"), null, "procureai.com.ng")).toEqual({
+      utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null, ref: "chidi01", referrerHost: null,
+    });
+    // An invalid ref is ignored, not repaired: the landing falls back to the referring site.
+    expect(attributionFromLanding(new URL("https://procureai.com.ng/?ref=ab"), "https://x.com/", "procureai.com.ng")).toMatchObject({ ref: null, referrerHost: "x.com" });
+    // utm_content and utm_campaign keep up to 80 characters.
+    expect(attributionFromLanding(new URL(`https://procureai.com.ng/?utm_content=${"p".repeat(120)}`), null, null)?.utmContent).toBe("p".repeat(80));
+  });
+
+  it("accepts only ref codes of 3-24 lower-case letters, digits and dashes", () => {
+    expect(cleanRef("Ada-Creates")).toBe("ada-creates");
+    expect(cleanRef(" jae ")).toBe("jae");
+    expect(cleanRef("a".repeat(24))).toBe("a".repeat(24));
+    for (const bad of [null, "", "ab", "a".repeat(25), "ada_creates", "ada.creates", "ada creates", "adé", "<script>"]) expect(cleanRef(bad)).toBeNull();
   });
 
   it("falls back to the referring site's host when there are no utm tags, and ignores our own pages", () => {
@@ -46,6 +76,8 @@ describe("first-touch attribution", () => {
       utmSource: null,
       utmMedium: null,
       utmCampaign: null,
+      utmContent: null,
+      ref: null,
       referrerHost: "google.com",
     });
     expect(attributionFromLanding(new URL("https://procureai.com.ng/help"), "https://procureai.com.ng/", "procureai.com.ng")).toBeNull();
@@ -54,10 +86,11 @@ describe("first-touch attribution", () => {
   });
 
   it("round-trips through the cookie and re-cleans whatever the visitor put there", () => {
-    const a = { utmSource: "x", utmMedium: "social", utmCampaign: "launch", referrerHost: null };
+    const a = { utmSource: "x", utmMedium: "social", utmCampaign: "launch", utmContent: "post-42", ref: "ada-creates", referrerHost: null };
     expect(decodeAttribution(encodeAttribution(a))).toEqual(a);
+    expect(decodeAttribution("f=NOT%20A%20REF&t=" + "Q".repeat(100))).toMatchObject({ ref: null, utmContent: "q".repeat(80) });
     expect(decodeAttribution("s=" + "A".repeat(200) + "%20%3Cb%3E")).toMatchObject({ utmSource: "a".repeat(64) });
-    expect(decodeAttribution(undefined)).toEqual({ utmSource: null, utmMedium: null, utmCampaign: null, referrerHost: null });
+    expect(decodeAttribution(undefined)).toEqual({ utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null, ref: null, referrerHost: null });
     expect(cleanTag("   ")).toBeNull();
   });
 });

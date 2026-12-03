@@ -22,11 +22,20 @@ export type GrowthStats = {
   signups: number;
   signups_by_method: { email: number; google: number };
   signups_by_source: Record<string, number>;
+  /** Buyer sign-ups per utm_content (the Growth Engine's post id), per utm_campaign and per creator ref code. */
+  signups_by_content: Record<string, number>;
+  signups_by_campaign: Record<string, number>;
+  signups_by_ref: Record<string, number>;
   vendor_signups: number;
+  /** Founding Vendor registrations per creator ref code and per utm_content. */
+  vendor_signups_by_ref: Record<string, number>;
+  vendor_signups_by_content: Record<string, number>;
   activations: number;
   activation_definition: string;
   purchases: number;
   revenue_minor: number;
+  /** revenue_minor per buyer's creator ref code, from verified live Kora pay-ins only: always {} while payments run in test mode. */
+  revenue_by_ref_minor: Record<string, number>;
   currency: "NGN";
   payments_mode: "live" | "test";
   totals: { users: number; activated_users: number; paying_customers: number; vendors: number };
@@ -59,7 +68,16 @@ export function lagosDayRange(day: string): { start: Date; end: Date } {
 const BUYER_ACCOUNT = Prisma.sql`(a."signupMethod" IS DISTINCT FROM 'vendor'
   AND NOT (a."signupMethod" IS NULL AND a."vendorContactId" IS NOT NULL AND a."googleSub" IS NULL AND a."intent" IS NULL))`;
 
-type NewAccount = { signupMethod: string | null; google: boolean; utmSource: string | null; heardFrom: string | null; referrerHost: string | null };
+type NewAccount = {
+  signupMethod: string | null;
+  google: boolean;
+  utmSource: string | null;
+  utmCampaign: string | null;
+  utmContent: string | null;
+  ref: string | null;
+  heardFrom: string | null;
+  referrerHost: string | null;
+};
 
 /** A source key the endpoint may show: a short tag. Anything else (a long string, or a run of digits like a phone number) is "other". */
 export function sourceKey(a: Pick<NewAccount, "utmSource" | "heardFrom" | "referrerHost">): string {
@@ -68,17 +86,44 @@ export function sourceKey(a: Pick<NewAccount, "utmSource" | "heardFrom" | "refer
   return /^[a-z][a-z0-9._-]{0,31}$/.test(raw) && !/\d{5,}/.test(raw) ? raw : "other";
 }
 
+/**
+ * A campaign, post-id or ref key the endpoint may show: at most 80 characters of a-z 0-9 . _ ~ + - starting with a
+ * letter or digit; "unknown" when the sign-up had none. Anything else, or a run of 10+ digits (a phone number), is "other".
+ */
+export function tagKey(raw: string | null | undefined): string {
+  if (!raw) return "unknown";
+  return /^[a-z0-9][a-z0-9._~+-]{0,79}$/.test(raw) && !/\d{10,}/.test(raw) ? raw : "other";
+}
+
+function countBy<T>(rows: readonly T[], key: (row: T) => string): Record<string, number> {
+  const m = new Map<string, number>();
+  for (const row of rows) m.set(key(row), (m.get(key(row)) ?? 0) + 1);
+  return Object.fromEntries(m);
+}
+
+/** A kobo sum as a JSON number, refused rather than rounded past a safe integer (about ₦90 trillion). */
+function exactMinor(v: bigint): number {
+  if (v > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("revenue_minor is too large to send as an exact JSON number");
+  return Number(v);
+}
+
 export async function growthStats(day: string, now: Date = new Date()): Promise<GrowthStats> {
   const { start, end } = lagosDayRange(day);
+  const e = env();
+  const paymentsMode = e.koraMode === "test" || e.DEMO_MODE ? "test" : "live";
 
   // One snapshot for every count, so a sign-up or payment landing mid-read can't show in one number and not another.
-  const { newAccounts, vendorSignups, vendors, accountRows, purchaseRows } = await db().$transaction(
+  const { newAccounts, newVendors, vendors, accountRows, purchaseRows, refRevenueRows } = await db().$transaction(
     async (tx) => {
       const newAccounts = await tx.$queryRaw<NewAccount[]>`
-        SELECT a."signupMethod", (a."googleSub" IS NOT NULL AND a."passwordHash" IS NULL) AS google, a."utmSource", a."heardFrom", a."referrerHost"
+        SELECT a."signupMethod", (a."googleSub" IS NOT NULL AND a."passwordHash" IS NULL) AS google,
+          a."utmSource", a."utmCampaign", a."utmContent", a."ref", a."heardFrom", a."referrerHost"
         FROM "Account" a
         WHERE a."createdAt" >= ${start} AND a."createdAt" < ${end} AND ${BUYER_ACCOUNT}`;
-      const vendorSignups = await tx.vendorContact.count({ where: { registeredAt: { gte: start, lt: end }, isDemo: false } });
+      const newVendors = await tx.vendorContact.findMany({
+        where: { registeredAt: { gte: start, lt: end }, isDemo: false },
+        select: { utmContent: true, ref: true },
+      });
       const vendors = await tx.vendorContact.count({ where: { registeredAt: { not: null }, isDemo: false } });
       // Per buyer account: when its first real request was made, and whether any real order of its reached HELD.
       const accountRows = await tx.$queryRaw<Array<{ users: number; activations: number; activated: number; paying: number }>>`
@@ -104,7 +149,21 @@ export async function growthStats(day: string, now: Date = new Date()): Promise<
         JOIN "Request" r ON r.id = o."requestId"
         JOIN (SELECT "orderId", min("at") AS held_at FROM "OrderTransition" WHERE "toState" = 'HELD' GROUP BY "orderId") h ON h."orderId" = o.id
         WHERE r."isDemo" = false AND h.held_at >= ${start} AND h.held_at < ${end}`;
-      return { newAccounts, vendorSignups, vendors, accountRows, purchaseRows };
+      // The same purchases, per the buyer's creator ref, counting only orders a successful live Kora pay-in paid for.
+      // In test mode (sandbox keys or DEMO_MODE) nothing is real money, so nothing is read.
+      const refRevenueRows =
+        paymentsMode === "live"
+          ? await tx.$queryRaw<Array<{ ref: string | null; minor: bigint }>>`
+        SELECT a."ref", coalesce(sum(o."amountKobo"), 0)::bigint AS minor
+        FROM "Order" o
+        JOIN "Request" r ON r.id = o."requestId"
+        JOIN "Account" a ON a."buyerId" = r."buyerId"
+        JOIN (SELECT "orderId", min("at") AS held_at FROM "OrderTransition" WHERE "toState" = 'HELD' GROUP BY "orderId") h ON h."orderId" = o.id
+        WHERE r."isDemo" = false AND h.held_at >= ${start} AND h.held_at < ${end}
+          AND EXISTS (SELECT 1 FROM "PayIn" p WHERE p."orderId" = o.id AND p."provider" = 'kora' AND p."status" = 'SUCCESS')
+        GROUP BY a."ref"`
+          : [];
+      return { newAccounts, newVendors, vendors, accountRows, purchaseRows, refRevenueRows };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 15_000 },
   );
@@ -119,12 +178,13 @@ export async function growthStats(day: string, now: Date = new Date()): Promise<
     bySource.set(source, (bySource.get(source) ?? 0) + 1);
   }
 
-  // The contract wants a JSON number. The sum stays exact BigInt until here, and is refused rather than rounded if it
-  // ever outgrew a safe integer (about ₦90 trillion).
-  const revenue = purchaseRows[0]?.minor ?? 0n;
-  if (revenue > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("revenue_minor is too large to send as an exact JSON number");
+  // The contract wants JSON numbers. Sums stay exact BigInt until here (exactMinor).
+  const revenueByRef = new Map<string, bigint>();
+  for (const row of refRevenueRows) {
+    const key = tagKey(row.ref);
+    revenueByRef.set(key, (revenueByRef.get(key) ?? 0n) + row.minor);
+  }
 
-  const e = env();
   return {
     product: "procureai",
     date: day,
@@ -132,13 +192,19 @@ export async function growthStats(day: string, now: Date = new Date()): Promise<
     signups: newAccounts.length,
     signups_by_method: byMethod,
     signups_by_source: Object.fromEntries(bySource),
-    vendor_signups: vendorSignups,
+    signups_by_content: countBy(newAccounts, (a) => tagKey(a.utmContent)),
+    signups_by_campaign: countBy(newAccounts, (a) => tagKey(a.utmCampaign)),
+    signups_by_ref: countBy(newAccounts, (a) => tagKey(a.ref)),
+    vendor_signups: newVendors.length,
+    vendor_signups_by_ref: countBy(newVendors, (v) => tagKey(v.ref)),
+    vendor_signups_by_content: countBy(newVendors, (v) => tagKey(v.utmContent)),
     activations: accountRows[0]?.activations ?? 0,
     activation_definition: ACTIVATION_DEFINITION,
     purchases: purchaseRows[0]?.n ?? 0,
-    revenue_minor: Number(revenue),
+    revenue_minor: exactMinor(purchaseRows[0]?.minor ?? 0n),
+    revenue_by_ref_minor: Object.fromEntries([...revenueByRef].map(([k, v]) => [k, exactMinor(v)])),
     currency: "NGN",
-    payments_mode: e.koraMode === "test" || e.DEMO_MODE ? "test" : "live",
+    payments_mode: paymentsMode,
     totals: { users: accountRows[0]?.users ?? 0, activated_users: accountRows[0]?.activated ?? 0, paying_customers: accountRows[0]?.paying ?? 0, vendors },
     generated_at: now.toISOString(),
   };

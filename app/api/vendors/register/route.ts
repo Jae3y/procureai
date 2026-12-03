@@ -43,8 +43,9 @@ export const POST = route<z.output<typeof Body>>(
     // Checked before the profile is saved: a refused password used to leave the business registered with no
     // account, so trying again with a better password answered "this phone number is already registered".
     if (!signedIn && password) await assertAcceptablePassword(password, { email: normalizeEmail(input.email), name: input.businessName });
-    const created = await registerVendor(profile);
-    const account = signedIn ?? (password ? await signUp({ name: created.businessName, email: input.email, password, signupMethod: "vendor", attribution: attributionFrom(req) }) : null);
+    const attribution = attributionFrom(req);
+    const created = await registerVendor(profile, attribution);
+    const account = signedIn ?? (password ? await signUp({ name: created.businessName, email: input.email, password, signupMethod: "vendor", attribution }) : null);
     if (!account) return { status: 201, body: created };
     await db().account.update({ where: { id: account.id }, data: { vendorContactId: created.id } });
     return { status: 201, body: created, cookies: signedIn ? [] : [accountSessionCookie(account), signupEventCookie("email", env().APP_BASE_URL.startsWith("https://"))] };
