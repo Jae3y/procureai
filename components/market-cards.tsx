@@ -1,3 +1,4 @@
+import type { VendorRecord } from "@/lib/domain/vendor-record";
 import Link from "next/link";
 import type { SellerStanding } from "@/lib/domain/listings";
 import { formatNaira } from "@/lib/money";
@@ -12,6 +13,22 @@ export function StandingBadge({ standing }: { standing: SellerStanding }) {
   if (standing === "VERIFIED_BUSINESS") return <span className="mk-badge">✓ Verified business</span>;
   if (standing === "BANK_VERIFIED") return <span className="mk-badge">✓ Bank-verified seller</span>;
   return null;
+}
+
+/** What a buyer needs to judge a seller, from real orders only. Money received stays private to the seller. */
+export function SellerRecord({ record }: { record: VendorRecord }) {
+  if (record.completed === 0 && record.problems === 0) return null;
+  const parts = [
+    `${record.completed.toLocaleString("en-NG")} completed order${record.completed === 1 ? "" : "s"}`,
+    ...(record.reliabilityPct === null ? [] : [`${record.reliabilityPct}% finished without a dispute`]),
+    ...(record.delivered === 0 ? [] : [`${record.deliveredOnTime} of ${record.delivered} delivered on time`]),
+  ];
+  return (
+    <p className="note" style={{ margin: "8px 0 0" }}>
+      {record.proven ? <span className="mk-badge" style={{ marginRight: 8 }}>✓ Proven vendor</span> : null}
+      {parts.join(" · ")} on ProcureAI.
+    </p>
+  );
 }
 
 export type CardListing = {

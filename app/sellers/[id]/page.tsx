@@ -3,9 +3,10 @@ import { JsonLd } from "@/components/json-ld";
 import { breadcrumbJsonLd, pageMetadata, snippet } from "@/lib/seo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ListingCard, StandingBadge, TrustNote } from "@/components/market-cards";
+import { ListingCard, SellerRecord, StandingBadge, TrustNote } from "@/components/market-cards";
 import { SiteShell } from "@/components/site-shell";
 import { publicSeller, standingOf } from "@/lib/domain/listings";
+import { vendorRecord } from "@/lib/domain/vendor-record";
 import { pageAccount } from "@/lib/http/page-auth";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,8 @@ export default async function SellerPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const [account, s] = await Promise.all([pageAccount(), publicSeller(id)]);
   if (!s) notFound();
-  const standing = (await standingOf([s.id])).get(s.id) ?? null;
+  const [standingMap, record] = await Promise.all([standingOf([s.id]), vendorRecord(s.id)]);
+  const standing = standingMap.get(s.id) ?? null;
   return (
     <SiteShell signedIn={Boolean(account)}>
       <JsonLd data={breadcrumbJsonLd([{ name: "Marketplace", path: "/market" }, { name: s.businessName, path: `/sellers/${s.id}` }])} />
@@ -44,6 +46,7 @@ export default async function SellerPage({ params }: { params: Promise<{ id: str
           <StandingBadge standing={standing} />
           {s.foundingNumber ? <span className="founding-badge">Founding vendor #{s.foundingNumber}</span> : null}
         </div>
+        <SellerRecord record={record} />
         <TrustNote />
         {s.listings.length === 0 ? (
           <p className="note">No products listed yet.</p>

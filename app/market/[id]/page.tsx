@@ -3,11 +3,12 @@ import { JsonLd } from "@/components/json-ld";
 import { breadcrumbJsonLd, pageMetadata, productJsonLd, snippet } from "@/lib/seo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { priceLine, StandingBadge, TrustNote } from "@/components/market-cards";
+import { priceLine, SellerRecord, StandingBadge, TrustNote } from "@/components/market-cards";
 import { ListingRequestForm } from "@/components/marketplace";
 import { ReportListing } from "@/components/moderation";
 import { SiteShell } from "@/components/site-shell";
 import { publicListing, standingOf } from "@/lib/domain/listings";
+import { vendorRecord } from "@/lib/domain/vendor-record";
 import { pageAccount } from "@/lib/http/page-auth";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,8 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const [account, l] = await Promise.all([pageAccount(), publicListing(id)]);
   if (!l) notFound();
-  const standing = (await standingOf([l.contact.id])).get(l.contact.id) ?? null;
+  const [standingMap, record] = await Promise.all([standingOf([l.contact.id]), vendorRecord(l.contact.id)]);
+  const standing = standingMap.get(l.contact.id) ?? null;
   const own = account?.vendorContactId === l.contact.id;
   const back = encodeURIComponent(`/market/${l.id}`);
   return (
@@ -91,6 +93,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
                 <StandingBadge standing={standing} />
                 {l.contact.foundingNumber ? <span className="founding-badge">Founding vendor #{l.contact.foundingNumber}</span> : null}
               </div>
+              <SellerRecord record={record} />
             </div>
             <div style={{ marginTop: 28 }}>
               {own ? (
