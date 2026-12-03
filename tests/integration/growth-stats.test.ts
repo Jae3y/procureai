@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GET } from "@/app/api/internal/growth-stats/route";
 import { POST as signupPost } from "@/app/api/auth/signup/route";
+import { POST as registerPost } from "@/app/api/vendors/register/route";
 import { db } from "@/lib/db";
 import { googleSignIn, signInWithGoogle } from "@/lib/domain/accounts";
 import { resetEnvCache } from "@/lib/env";
@@ -28,9 +29,9 @@ async function account(at: string, data: Record<string, unknown> = {}) {
 }
 
 /** A registered vendor profile (the database insists registered profiles are complete). */
-async function vendor(phone: string, registeredAt: string, isDemo = false) {
+async function vendor(phone: string, registeredAt: string, isDemo = false, extra: Record<string, unknown> = {}) {
   return db().vendorContact.create({
-    data: { businessName: `Shop ${phone}`, phone, category: "printing", city: "Owerri", registeredAt: new Date(registeredAt), isDemo, ownerName: "Ngozi Okafor", bankCode: "058", accountNumber: "0123456789", email: `shop${phone.replace(/\D/g, "")}@example.com` },
+    data: { ...extra, businessName: `Shop ${phone}`, phone, category: "printing", city: "Owerri", registeredAt: new Date(registeredAt), isDemo, ownerName: "Ngozi Okafor", bankCode: "058", accountNumber: "0123456789", email: `shop${phone.replace(/\D/g, "")}@example.com` },
   });
 }
 
@@ -122,10 +123,16 @@ describe("GET /api/internal/growth-stats: the numbers", () => {
       signups: 6,
       signups_by_method: { email: 4, google: 2 },
       signups_by_source: { newsletter: 1, whatsapp: 1, unknown: 1, "google.com": 1, other: 2 },
+      signups_by_content: { unknown: 6 },
+      signups_by_campaign: { unknown: 6 },
+      signups_by_ref: { unknown: 6 },
       vendor_signups: 1,
+      vendor_signups_by_ref: { unknown: 1 },
+      vendor_signups_by_content: { unknown: 1 },
       activations: 1,
       purchases: 0,
       revenue_minor: 0,
+      revenue_by_ref_minor: {},
       currency: "NGN",
       payments_mode: "test", // the test env runs a sk_test_ key with DEMO_MODE on
       totals: { users: 7, activated_users: 2, paying_customers: 0, vendors: 3 },
@@ -135,6 +142,38 @@ describe("GET /api/internal/growth-stats: the numbers", () => {
 
     // The day before only sees c, and the vendor registered late on the 19th.
     expect((await get("?date=2026-11-19")).body).toMatchObject({ signups: 1, vendor_signups: 1, activations: 0 });
+  });
+
+  it("counts sign-ups per post (utm_content), campaign and creator ref, for buyers and vendors", async () => {
+    await account("2026-11-20T08:00:00Z", { signupMethod: "email", utmSource: "x", utmCampaign: "nov-launch", utmContent: "post-41", ref: "ada-creates", passwordHash: "x" });
+    await account("2026-11-20T09:00:00Z", { signupMethod: "google", googleSub: "g-ref", utmContent: "post-41", ref: "ada-creates" });
+    await account("2026-11-20T10:00:00Z", { signupMethod: "email", utmContent: "post-42", ref: "chidi01", passwordHash: "x" });
+    await account("2026-11-20T11:00:00Z", { signupMethod: "email", utmContent: "x".repeat(81), passwordHash: "x" }); // longer than 80: other
+    await account("2026-11-20T12:00:00Z", { signupMethod: "vendor", utmContent: "post-41", ref: "ada-creates" }); // vendor form: not a buyer
+    await vendor("+234 803 000 0011", "2026-11-20T10:00:00Z", false, { utmContent: "post-41", ref: "ada-creates" });
+    await vendor("+234 803 000 0012", "2026-11-20T11:00:00Z", false, { utmContent: "post-50" });
+    await vendor("+234 803 000 0013", "2026-11-20T11:00:00Z", true, { utmContent: "post-41", ref: "ada-creates" }); // demo: not counted
+
+    const r = await get("?date=2026-11-20");
+    expect(r.body).toMatchObject({
+      signups: 4,
+      signups_by_content: { "post-41": 2, "post-42": 1, other: 1 },
+      signups_by_campaign: { "nov-launch": 1, unknown: 3 },
+      signups_by_ref: { "ada-creates": 2, chidi01: 1, unknown: 1 },
+      vendor_signups: 2,
+      vendor_signups_by_ref: { "ada-creates": 1, unknown: 1 },
+      vendor_signups_by_content: { "post-41": 1, "post-50": 1 },
+      revenue_by_ref_minor: {},
+    });
+  });
+
+  it("revenue_by_ref_minor stays {} in test mode, even with a paid order from a referred buyer", async () => {
+    const real = await makeOrderFixture({ amountKobo: 126_000_000n });
+    await db().account.create({ data: { email: "ref-payer@example.com", name: "Payer", buyerId: real.request.buyerId, signupMethod: "email", ref: "ada-creates" } });
+    await fundOrder(real.order.id, 126_000_000n);
+    const today = yesterdayInLagos(new Date(Date.now() + 24 * 60 * 60 * 1000));
+    const r = await get(`?date=${today}`);
+    expect(r.body).toMatchObject({ payments_mode: "test", purchases: 1, revenue_by_ref_minor: {} });
   });
 
   it("counts purchases on the day the pay-in succeeded (order reached HELD), real orders only, in kobo", async () => {
@@ -160,8 +199,9 @@ describe("GET /api/internal/growth-stats: the numbers", () => {
     for (const secret of [a.email, a.name, a.id, a.buyerId, "+234", "passwordHash"]) expect(r.text).not.toContain(secret);
     expect(Object.keys(r.body).sort()).toEqual(
       [
-        "product", "date", "timezone", "signups", "signups_by_method", "signups_by_source", "vendor_signups", "activations",
-        "activation_definition", "purchases", "revenue_minor", "currency", "payments_mode", "totals", "generated_at",
+        "product", "date", "timezone", "signups", "signups_by_method", "signups_by_source", "signups_by_content", "signups_by_campaign",
+        "signups_by_ref", "vendor_signups", "vendor_signups_by_ref", "vendor_signups_by_content", "activations", "activation_definition",
+        "purchases", "revenue_minor", "revenue_by_ref_minor", "currency", "payments_mode", "totals", "generated_at",
       ].sort(),
     );
     expect(Object.keys(r.body.totals as object).sort()).toEqual(["activated_users", "paying_customers", "users", "vendors"]);
@@ -181,15 +221,49 @@ describe("sign-up keeps the first touch", () => {
     expect(res.status).toBe(201);
     expect(res.headers.getSetCookie().some((c) => c.startsWith("pai_signup=email;") && !c.includes("HttpOnly"))).toBe(true);
     const a = await db().account.findUniqueOrThrow({ where: { email: "touch@example.com" } });
-    expect(a).toMatchObject({ signupMethod: "email", utmSource: "instagram", utmMedium: "social", utmCampaign: "launch", referrerHost: null, heardFrom: "FRIEND" });
+    expect(a).toMatchObject({ signupMethod: "email", utmSource: "instagram", utmMedium: "social", utmCampaign: "launch", utmContent: null, ref: null, referrerHost: null, heardFrom: "FRIEND" });
+  });
+
+  it("email sign-up saves utm_content and the creator ref", async () => {
+    const res = await signupPost(
+      new Request("http://localhost:3000/api/auth/signup", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: "pai_ft=s%3Dx%26c%3Dnov-launch%26t%3Dpost-41%26f%3Dada-creates" },
+        body: JSON.stringify(signupBody({ email: "post@example.com" })),
+      }),
+      { params: Promise.resolve({}) },
+    );
+    expect(res.status).toBe(201);
+    const a = await db().account.findUniqueOrThrow({ where: { email: "post@example.com" } });
+    expect(a).toMatchObject({ utmSource: "x", utmCampaign: "nov-launch", utmContent: "post-41", ref: "ada-creates" });
+  });
+
+  it("Founding Vendor registration saves the first touch on the vendor profile, with or without an account", async () => {
+    const register = (body: Record<string, unknown>, cookie: string) =>
+      registerPost(
+        new Request("http://localhost:3000/api/vendors/register", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body) }),
+        { params: Promise.resolve({}) },
+      );
+    const shop = { sells: "printing", city: "Owerri", rcNumber: "RC00000011", bankCode: "058", accountNumber: "0123456789", consent: true };
+    const noAccount = await register({ ...shop, businessName: "Ref Prints", phone: "0803 555 0201", email: "ref@prints.example" }, "pai_ft=s%3Dx%26t%3Dpost-41%26f%3Dada-creates");
+    expect(noAccount.status).toBe(201);
+    expect(await db().vendorContact.findUniqueOrThrow({ where: { phone: "+234 803 555 0201" } })).toMatchObject({ utmSource: "x", utmContent: "post-41", ref: "ada-creates" });
+
+    const withAccount = await register(
+      { ...shop, businessName: "Post Prints", phone: "0803 555 0202", email: "post@prints.example", password: "a long and unusual passphrase 42" },
+      "pai_ft=t%3Dpost-42%26f%3Dchidi01",
+    );
+    expect(withAccount.status).toBe(201);
+    expect(await db().vendorContact.findUniqueOrThrow({ where: { phone: "+234 803 555 0202" } })).toMatchObject({ utmContent: "post-42", ref: "chidi01" });
+    expect(await db().account.findUniqueOrThrow({ where: { email: "post@prints.example" } })).toMatchObject({ signupMethod: "vendor", utmContent: "post-42", ref: "chidi01" });
   });
 
   it("Google sign-up records its method and attribution; a returning Google sign-in changes nothing", async () => {
     const profile = { sub: "google-sub-growth", email: "g@example.com", name: "Gee" };
-    const a = await signInWithGoogle(profile, { utmSource: null, utmMedium: null, utmCampaign: null, referrerHost: "x.com" });
-    expect(a).toMatchObject({ signupMethod: "google", referrerHost: "x.com" });
-    const again = await signInWithGoogle(profile, { utmSource: "later", utmMedium: null, utmCampaign: null, referrerHost: null });
-    expect(again).toMatchObject({ id: a.id, utmSource: null, referrerHost: "x.com" });
+    const a = await signInWithGoogle(profile, { utmSource: null, utmMedium: null, utmCampaign: null, utmContent: "post-7", ref: "ada-creates", referrerHost: "x.com" });
+    expect(a).toMatchObject({ signupMethod: "google", referrerHost: "x.com", utmContent: "post-7", ref: "ada-creates" });
+    const again = await signInWithGoogle(profile, { utmSource: "later", utmMedium: null, utmCampaign: null, utmContent: "post-8", ref: "someone-else", referrerHost: null });
+    expect(again).toMatchObject({ id: a.id, utmSource: null, utmContent: "post-7", ref: "ada-creates", referrerHost: "x.com" });
   });
 
   it("only the call that opens a Google account reports it as created (the GA sign_up event fires once)", async () => {

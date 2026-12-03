@@ -18,15 +18,36 @@ export const SIGNUP_EVENT_COOKIE = "pai_signup";
  */
 export const HEARD_FROM = ["WHATSAPP", "INSTAGRAM", "X", "FACEBOOK", "FRIEND", "EVENT", "SEARCH", "OTHER"] as const;
 
-export type Attribution = { utmSource: string | null; utmMedium: string | null; utmCampaign: string | null; referrerHost: string | null };
+/**
+ * utm_content carries the Growth Engine's post id, so a sign-up can be traced to one post; ref is a creator's referral
+ * code from a `?ref=<code>` link.
+ */
+export type Attribution = {
+  utmSource: string | null;
+  utmMedium: string | null;
+  utmCampaign: string | null;
+  utmContent: string | null;
+  ref: string | null;
+  referrerHost: string | null;
+};
 
-const EMPTY: Attribution = { utmSource: null, utmMedium: null, utmCampaign: null, referrerHost: null };
+const EMPTY: Attribution = { utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null, ref: null, referrerHost: null };
 
-/** Lower-cased, trimmed to 64 characters of letters, digits and . _ - ~ + (spaces become _). Anything else is dropped. */
-export function cleanTag(raw: string | null | undefined): string | null {
+/** Campaign names and post ids may run longer than a source tag; the growth stats show at most this many characters. */
+export const LONG_TAG_MAX = 80;
+
+/** Lower-cased, trimmed to `max` (default 64) characters of letters, digits and . _ - ~ + (spaces become _). Anything else is dropped. */
+export function cleanTag(raw: string | null | undefined, max = 64): string | null {
   if (!raw) return null;
-  const v = raw.trim().toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9._~+-]/g, "").slice(0, 64);
+  const v = raw.trim().toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9._~+-]/g, "").slice(0, max);
   return v || null;
+}
+
+/** A creator referral code: 3 to 24 lower-case letters, digits or dashes. Anything else is ignored, never repaired. */
+export function cleanRef(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const v = raw.trim().toLowerCase();
+  return /^[a-z0-9-]{3,24}$/.test(v) ? v : null;
 }
 
 /** The referring site's host, without "www.", when it is another site; null for our own pages or an unreadable header. */
@@ -42,15 +63,20 @@ export function referrerHostOf(referer: string | null | undefined, ownHost: stri
   }
 }
 
-/** What this landing says about where the visitor came from, or null when it says nothing (a direct visit or an internal click). */
+/**
+ * What this landing says about where the visitor came from, or null when it says nothing (a direct visit or an internal
+ * click). utm_* tags or a creator's ref make it a tagged landing; otherwise another site's link counts.
+ */
 export function attributionFromLanding(url: URL, referer: string | null, ownHost: string | null): Attribution | null {
   const a: Attribution = {
     utmSource: cleanTag(url.searchParams.get("utm_source")),
     utmMedium: cleanTag(url.searchParams.get("utm_medium")),
-    utmCampaign: cleanTag(url.searchParams.get("utm_campaign")),
+    utmCampaign: cleanTag(url.searchParams.get("utm_campaign"), LONG_TAG_MAX),
+    utmContent: cleanTag(url.searchParams.get("utm_content"), LONG_TAG_MAX),
+    ref: cleanRef(url.searchParams.get("ref")),
     referrerHost: null,
   };
-  if (a.utmSource || a.utmMedium || a.utmCampaign) return a;
+  if (a.utmSource || a.utmMedium || a.utmCampaign || a.utmContent || a.ref) return a;
   const host = referrerHostOf(referer, ownHost);
   return host ? { ...EMPTY, referrerHost: host } : null;
 }
@@ -60,6 +86,8 @@ export function encodeAttribution(a: Attribution): string {
   if (a.utmSource) p.set("s", a.utmSource);
   if (a.utmMedium) p.set("m", a.utmMedium);
   if (a.utmCampaign) p.set("c", a.utmCampaign);
+  if (a.utmContent) p.set("t", a.utmContent);
+  if (a.ref) p.set("f", a.ref);
   if (a.referrerHost) p.set("r", a.referrerHost);
   return p.toString();
 }
@@ -69,7 +97,14 @@ export function decodeAttribution(value: string | null | undefined): Attribution
   if (!value) return EMPTY;
   try {
     const p = new URLSearchParams(value);
-    return { utmSource: cleanTag(p.get("s")), utmMedium: cleanTag(p.get("m")), utmCampaign: cleanTag(p.get("c")), referrerHost: cleanTag(p.get("r")) };
+    return {
+      utmSource: cleanTag(p.get("s")),
+      utmMedium: cleanTag(p.get("m")),
+      utmCampaign: cleanTag(p.get("c"), LONG_TAG_MAX),
+      utmContent: cleanTag(p.get("t"), LONG_TAG_MAX),
+      ref: cleanRef(p.get("f")),
+      referrerHost: cleanTag(p.get("r")),
+    };
   } catch {
     return EMPTY;
   }
