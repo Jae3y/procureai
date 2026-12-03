@@ -6,7 +6,7 @@ import { accountSessionCookie, clearLoginTicketCookie, loginTicketCookie } from 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const Body = z.object({ email: z.email("Enter a valid email").max(120), password: z.string().min(1, "Enter your password").max(200) });
+const Body = z.object({ email: z.string().trim().max(120).pipe(z.email("Enter a valid email")), password: z.string().min(1, "Enter your password").max(200) });
 
 /**
  * POST /api/auth/login — limited per address and per account, so guessing is slow from anywhere.

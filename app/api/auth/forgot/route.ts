@@ -7,7 +7,7 @@ import { emailEnabled } from "@/lib/notify/email";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const Body = z.object({ email: z.email("Enter a valid email").max(120) });
+const Body = z.object({ email: z.string().trim().max(120).pipe(z.email("Enter a valid email")) });
 
 /** POST /api/auth/forgot — answers the same whether or not the account exists. */
 export const POST = route<z.output<typeof Body>>(

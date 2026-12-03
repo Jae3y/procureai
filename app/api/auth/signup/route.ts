@@ -23,7 +23,7 @@ const MAX_FILL_MS = 24 * 60 * 60 * 1000;
 const Body = z.object({
   firstName: z.string().trim().min(1, "Enter your first name").max(40),
   lastName: z.string().trim().min(1, "Enter your last name").max(40),
-  email: z.email("Enter a valid email").max(120),
+  email: z.string().trim().max(120).pipe(z.email("Enter a valid email")),
   phone: z.string().trim().min(7, "Enter your phone number").max(20),
   password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`).max(PASSWORD_MAX),
   intent: z.enum(["BUY", "SELL", "BOTH"], { error: "Tell us how you'll use ProcureAI" }),

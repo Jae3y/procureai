@@ -27,6 +27,7 @@ export function VendorJoin({ banks, banksError, signedInEmail }: { banks: Array<
   const send = useAction<Partial<Fields>, { id: string; businessName: string; foundingNumber: number | null }>("/api/vendors/register");
   const [founding, setFounding] = useState<number | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [showPw, setShowPw] = useState(false);
   const issues = ((send.error?.details as { issues?: Array<{ path: string; message: string }> } | undefined)?.issues ?? []).reduce<Record<string, string>>(
     (acc, i) => ({ ...acc, [i.path]: i.message }),
     {},
@@ -130,9 +131,18 @@ export function VendorJoin({ banks, banksError, signedInEmail }: { banks: Array<
             </p>
           ) : (
             <>
-              {field("password", "Choose a password (at least 10 characters)", { type: "password", autoComplete: "new-password" })}
+              <div className="field">
+                <label htmlFor="j-password">Choose a password (at least 10 characters)</label>
+                <div className="pw-wrap">
+                  <input id="j-password" className="input" type={showPw ? "text" : "password"} autoComplete="new-password" value={f.password} onChange={set("password")} aria-invalid={Boolean(issues.password)} />
+                  <button type="button" className="pw-toggle" onClick={() => setShowPw((s) => !s)} aria-label={showPw ? "Hide password" : "Show password"} aria-pressed={showPw}>
+                    {showPw ? "Hide" : "Show"}
+                  </button>
+                </div>
+                {issues.password ? <span className="form-error" style={{ marginTop: 0 }}>{issues.password}</span> : null}
+              </div>
               <p className="note" style={{ margin: 0, fontSize: 14 }}>
-                You&apos;ll sign in with your business email and this password to see requests and change your details. Already have an account?{" "}
+                Avoid your business name or email. You&apos;ll sign in with your business email and this password to see requests and change your details. Already have an account?{" "}
                 <a href="/login?next=/vendors/join">Sign in first</a>.
               </p>
             </>
