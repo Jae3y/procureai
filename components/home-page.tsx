@@ -61,7 +61,7 @@ const FAQS = [
   },
   {
     q: "The vendor never delivers.",
-    a: "Your delivery code is never entered, so the remaining 70% never leaves the held account. You can dispute and request a full refund of what remains.",
+    a: "Your delivery code is never entered, so the rest of the money never leaves the held account. You can dispute and request a full refund of what remains.",
   },
   {
     q: "I send the wrong amount.",
@@ -78,7 +78,7 @@ const FAQS = [
 ];
 
 /** Under the hero input: the three fears a first-time buyer has, answered where they decide. */
-const TRUST = ["Every vendor checked against CAC records", "Your money is held until delivery", "Free while we launch. No account needed to try."];
+const TRUST = ["Every vendor checked against CAC records", "Paid in two stages, the last on delivery", "Free while we launch. No account needed to try."];
 
 const USUAL_WAY = [
   "Message twenty vendors on WhatsApp",
@@ -90,7 +90,7 @@ const PROCUREAI_WAY = [
   "Say what you need once",
   "Quotes line up side by side, in one format",
   "Every vendor checked before you can pay",
-  "Money held until delivery, and one record to share",
+  "Paid in two stages, the last on delivery, and one record to share",
 ];
 
 function formatNaira(n: number): string {
@@ -290,7 +290,7 @@ export function HomePage({ signedIn = false, examples }: { signedIn?: boolean; e
               Tell it what you need.
             </h1>
             <div style={{ marginTop: 28, display: "inline-flex", border: "1.5px dashed var(--future)", borderRadius: 12, padding: "14px 20px", font: "500 14px/1.2 var(--font-mono)", color: "var(--muted)" }}>
-              Buy from vendors you don&apos;t know yet. ProcureAI checks every one, holds your money, and releases it only as the work is delivered.
+              Buy from vendors you don&apos;t know yet. ProcureAI checks every one and pays them in two stages: a first part to start, the rest on delivery.
             </div>
 
             <form
