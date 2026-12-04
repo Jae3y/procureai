@@ -517,35 +517,15 @@ export function VendorJoin({
           {field("city", "City", { autoComplete: "address-level2", placeholder: "Owerri" })}
           {field("rcNumber", "CAC registration number (RC or BN, optional)", { placeholder: "RC1482093 or BN9976366", autoCapitalize: "characters" })}
           {field("ownerName", hasRc ? "Full name on your bank account (optional)" : "Full name on your bank account", { autoComplete: "name", placeholder: "e.g. Ngozi Okafor" })}
-          <div className="vj-trust" aria-label="How verification works">
-            <div className="vj-trust-head">
-              <strong>How verification works</strong>
-              <span className="note" style={{ margin: 0, fontSize: 12 }}>Checked live before any buyer pays</span>
-            </div>
-            <ul className="vj-trust-list">
-              <li className={hasRc ? "" : "active"}>
-                <span className="vj-step-n">1</span>
-                <div>
-                  <strong>Bank verified (no CAC)</strong>
-                  <span>Confirmed live with your bank against your name · orders up to ₦500,000.</span>
-                </div>
-              </li>
-              <li className={hasRc ? "active" : ""}>
-                <span className="vj-step-n">2</span>
-                <div>
-                  <strong>CAC verified (RC, BN, LP, LLP)</strong>
-                  <span>Checked live with CAC (Active company, director, proprietor, partner, or shareholder match) · full limits &amp; shown first.</span>
-                </div>
-              </li>
-              <li>
-                <span className="vj-step-n">3</span>
-                <div>
-                  <strong>Proven seller (3+ completed orders)</strong>
-                  <span>Unlocks 30% upfront payout (up from 10%) and a 5% reliability ranking edge.</span>
-                </div>
-              </li>
-            </ul>
-          </div>
+          <p className="note" style={{ margin: "-4px 0 0", fontSize: 13.5 }}>
+            {hasRc ? (
+              <span style={{ color: "var(--green)", fontWeight: 500 }}>
+                ✓ Verified registered business — unlocks unlimited order sizes, priority placement, and higher buyer trust.
+              </span>
+            ) : (
+              "No CAC yet? You can still start selling today and get paid straight to your bank. Adding an RC or BN anytime unlocks unlimited order sizes and priority with bigger buyers."
+            )}
+          </p>
           <div className="field">
             <label htmlFor="j-bankCode">Bank</label>
             <BankPicker banks={banks} value={f.bankCode} onChange={(bankCode) => setF((s) => ({ ...s, bankCode }))} invalid={Boolean(issues.bankCode)} />
