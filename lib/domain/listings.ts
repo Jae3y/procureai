@@ -28,6 +28,8 @@ export const CATEGORIES = [
   "Provisions and groceries",
   "Phones and accessories",
   "Home and kitchen",
+  "Automobiles and parts",
+  "Tech and engineering",
   "General merchandise",
   "Agriculture",
   "Services",
@@ -175,7 +177,7 @@ export async function publicListing(id: string) {
     where: { id },
     select: {
       id: true, title: true, description: true, category: true, priceKobo: true, unit: true, minOrder: true, photoType: true, status: true, updatedAt: true,
-      contact: { select: { id: true, businessName: true, city: true, category: true, registeredAt: true, isDemo: true, foundingNumber: true, createdAt: true } },
+      contact: { select: { id: true, businessName: true, city: true, category: true, registeredAt: true, isDemo: true, foundingNumber: true, createdAt: true, ownerAccountId: true } },
     },
   });
   if (!listing || listing.status !== "ACTIVE" || !listing.contact.registeredAt || listing.contact.isDemo) return null;
@@ -203,7 +205,9 @@ export type ListingRequestInput = { quantity: number; budgetKobo: Kobo; deadline
 export async function requestFromListing(account: Account, listingId: string, input: ListingRequestInput): Promise<Request> {
   const listing = await publicListing(listingId);
   if (!listing) throw new NotFoundError("Listing");
-  if (account.vendorContactId === listing.contact.id) throw new DomainError("own_listing", "This is your own product.", 409);
+  if (account.vendorContactId === listing.contact.id || listing.contact.ownerAccountId === account.id) {
+    throw new DomainError("own_listing", "This is your own product.", 409);
+  }
   if (!Number.isInteger(input.quantity) || input.quantity < listing.minOrder) {
     throw new DomainError("below_minimum", `This seller's minimum order is ${listing.minOrder.toLocaleString("en-NG")} ${listing.unit}.`, 400, { issues: [{ path: "quantity", message: `At least ${listing.minOrder.toLocaleString("en-NG")}` }] });
   }

@@ -5,8 +5,10 @@ import { assertAcceptablePassword } from "@/lib/auth/password-policy";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { normalizeEmail, signUp } from "@/lib/domain/accounts";
+import { resolveVendorBank } from "@/lib/domain/bank-check";
 import { DomainError } from "@/lib/domain/errors";
-import { registerVendor } from "@/lib/domain/vendor-profiles";
+import { matchAccountOwner } from "@/lib/domain/matching";
+import { MAX_STOREFRONTS_PER_ACCOUNT, registerVendor } from "@/lib/domain/vendor-profiles";
 import { accountFrom, accountSessionCookie } from "@/lib/http/session";
 import { route } from "@/lib/http/route";
 import { runAfterResponse } from "@/lib/http/after";
@@ -31,25 +33,57 @@ const Body = z.object({
   password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`).max(PASSWORD_MAX).optional(),
 }).superRefine(requireOwnerNameWithoutRc);
 
-/** POST /api/vendors/register — a vendor joins the directory once. Details can't be overwritten here. */
+/** POST /api/vendors/register — a vendor joins the directory once, or a signed-in vendor adds another business arm. */
 export const POST = route<z.output<typeof Body>>(
   { name: "vendors.register", input: Body, idempotent: true, limits: ({ ip }) => [{ key: `vreg-ip:${ip}`, limit: 10, windowSeconds: 3600 }] },
   async ({ input, req }) => {
     const signedIn = await accountFrom(req);
-    if (signedIn?.vendorContactId) throw new DomainError("already_vendor", "This account already has a vendor profile.", 409);
+    if (signedIn?.vendorContactId) {
+      const count = await db().vendorContact.count({
+        where: { OR: [{ ownerAccountId: signedIn.id }, { id: signedIn.vendorContactId }] },
+      });
+      if (count >= MAX_STOREFRONTS_PER_ACCOUNT) {
+        throw new DomainError("too_many_storefronts", `You can manage up to ${MAX_STOREFRONTS_PER_ACCOUNT} businesses under one account.`, 409);
+      }
+    }
     if (!signedIn && input.password) {
       const taken = await db().account.findUnique({ where: { email: normalizeEmail(input.email) }, select: { id: true } });
       if (taken) throw new DomainError("email_taken", "There's already an account with this email. Sign in, then register your business.", 409);
     }
+
+    const bankCheck = await resolveVendorBank(input.bankCode, input.accountNumber);
+    if (bankCheck.status === "invalid") {
+      throw new DomainError("invalid_bank_account", bankCheck.message, 400, {
+        issues: [{ path: "accountNumber", message: bankCheck.message }],
+      });
+    }
+    if (bankCheck.status === "verified" && !input.rcNumber?.trim()) {
+      const nameMatch = matchAccountOwner(bankCheck.accountName, input.ownerName, input.businessName);
+      if (nameMatch.verdict === "FAILED") {
+        throw new DomainError(
+          "account_name_mismatch",
+          `That account belongs to ${bankCheck.accountName}. Enter the full name on the account, or use an account in your own name.`,
+          400,
+          { issues: [{ path: "ownerName", message: `Account belongs to ${bankCheck.accountName}` }] },
+        );
+      }
+    }
+
     const { password, ...profile } = input;
     // Checked before the profile is saved: a refused password used to leave the business registered with no
     // account, so trying again with a better password answered "this phone number is already registered".
     if (!signedIn && password) await assertAcceptablePassword(password, { email: normalizeEmail(input.email), name: input.businessName });
     const attribution = attributionFrom(req);
-    const created = await registerVendor(profile, attribution);
+    const created = await registerVendor(
+      { ...profile, ...(signedIn ? { ownerAccountId: signedIn.id } : {}) },
+      attribution,
+    );
     const account = signedIn ?? (password ? await signUp({ name: created.businessName, email: input.email, password, signupMethod: "vendor", attribution }) : null);
     if (!account) return { status: 201, body: created };
-    await db().account.update({ where: { id: account.id }, data: { vendorContactId: created.id } });
+    await Promise.all([
+      db().account.update({ where: { id: account.id }, data: { vendorContactId: created.id } }),
+      db().vendorContact.updateMany({ where: { id: created.id, ownerAccountId: null }, data: { ownerAccountId: account.id } }),
+    ]);
     // A new account gets the vendor welcome now that it's linked to the business (a signed-in buyer already had theirs).
     if (!signedIn) runAfterResponse("welcome-email", () => sendWelcomeNow(account.id));
     return { status: 201, body: created, cookies: signedIn ? [] : [accountSessionCookie(account), signupEventCookie("email", env().APP_BASE_URL.startsWith("https://"))] };

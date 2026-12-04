@@ -22,10 +22,15 @@ export async function notify(client: Tx, input: NotificationInput): Promise<void
 /** The accounts behind an order: demo orders have none, so they never notify anyone. */
 async function partiesOf(client: Tx, order: Pick<Order, "requestId" | "vendorId">) {
   const request = await client.request.findUniqueOrThrow({ where: { id: order.requestId }, select: { item: true, buyerId: true } });
-  const vendor = await client.vendor.findUniqueOrThrow({ where: { id: order.vendorId }, select: { contactId: true } });
+  const vendor = await client.vendor.findUniqueOrThrow({ where: { id: order.vendorId }, select: { contactId: true, contact: { select: { ownerAccountId: true } } } });
+  const ownerId = vendor.contact?.ownerAccountId ?? null;
   const [buyer, seller] = await Promise.all([
     client.account.findUnique({ where: { buyerId: request.buyerId }, select: { id: true } }),
-    vendor.contactId ? client.account.findUnique({ where: { vendorContactId: vendor.contactId }, select: { id: true } }) : null,
+    ownerId
+      ? { id: ownerId }
+      : vendor.contactId
+        ? client.account.findUnique({ where: { vendorContactId: vendor.contactId }, select: { id: true } })
+        : null,
   ]);
   return { item: request.item, buyerAccountId: buyer?.id ?? null, sellerAccountId: seller?.id ?? null };
 }

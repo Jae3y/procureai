@@ -139,7 +139,7 @@ export async function googleSignIn(profile: { sub: string; email: string; name: 
   try {
     const account = await transaction(async (tx) => {
       const buyer = await tx.buyer.create({ data: { name: profile.name, email } });
-      return tx.account.create({
+      const created = await tx.account.create({
         data: {
           email,
           name: profile.name,
@@ -153,6 +153,10 @@ export async function googleSignIn(profile: { sub: string; email: string; name: 
           ...(contact ? { vendorContactId: contact.id } : {}),
         },
       });
+      if (contact) {
+        await tx.vendorContact.updateMany({ where: { id: contact.id, ownerAccountId: null }, data: { ownerAccountId: created.id } });
+      }
+      return created;
     });
     return { account, created: true };
   } catch (err) {
@@ -298,10 +302,12 @@ export async function signOutEverywhere(account: Account): Promise<void> {
 }
 
 /** A password change or reset also cancels a payout bank change that hasn't taken effect yet. */
-async function cancelPendingBankChange(account: Pick<Account, "vendorContactId">): Promise<void> {
-  if (!account.vendorContactId) return;
+async function cancelPendingBankChange(account: Pick<Account, "id" | "vendorContactId">): Promise<void> {
   await db().vendorContact.updateMany({
-    where: { id: account.vendorContactId, pendingBankEffectiveAt: { not: null } },
+    where: {
+      pendingBankEffectiveAt: { not: null },
+      OR: [{ ownerAccountId: account.id }, ...(account.vendorContactId ? [{ id: account.vendorContactId }] : [])],
+    },
     data: { pendingBankCode: null, pendingAccountNumber: null, pendingBankEffectiveAt: null },
   });
 }
@@ -320,7 +326,9 @@ export async function requestPasswordReset(rawEmail: string): Promise<void> {
     if (!contact) return;
     account = await transaction(async (tx) => {
       const buyer = await tx.buyer.create({ data: { name: contact.businessName, email } });
-      return tx.account.create({ data: { email, name: contact.businessName, buyerId: buyer.id, vendorContactId: contact.id, signupMethod: "vendor" } });
+      const created = await tx.account.create({ data: { email, name: contact.businessName, buyerId: buyer.id, vendorContactId: contact.id, signupMethod: "vendor" } });
+      await tx.vendorContact.updateMany({ where: { id: contact.id, ownerAccountId: null }, data: { ownerAccountId: created.id } });
+      return created;
     });
   }
   const token = await issueToken(account.id, "RESET", RESET_TTL_MS);

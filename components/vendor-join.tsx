@@ -21,13 +21,6 @@ type Fields = {
 
 const EMPTY: Fields = { businessName: "", phone: "", sells: "", city: "", rcNumber: "", ownerName: "", bankCode: "", accountNumber: "", email: "", consent: false, password: "" };
 
-const SHOWCASE_AMOUNTS = [
-  { label: "₦150k", naira: 150_000 },
-  { label: "₦500k", naira: 500_000 },
-  { label: "₦1.5m", naira: 1_500_000 },
-] as const;
-
-const fmtNaira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 const cleanBankName = (s: string) => s.replaceAll("&amp;", "&").replaceAll("&#38;", "&");
 
 const SHOP_PRESETS = [
@@ -35,6 +28,8 @@ const SHOP_PRESETS = [
   "Fashion & clothes",
   "Perfumes & beauty",
   "Phones & accessories",
+  "Automobiles & parts",
+  "Smart gadgets & tech",
   "Electronics & solar",
   "Home & kitchen",
   "Printing & branding",
@@ -57,6 +52,8 @@ function togglePreset(raw: string, preset: string): string {
   return joined.length <= 400 ? joined : raw;
 }
 
+const STORY_DURATION_MS = 4500;
+
 function VendorShowcase({
   businessName,
   city,
@@ -70,20 +67,31 @@ function VendorShowcase({
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
-  const [amount, setAmount] = useState<number>(500_000);
+  const [lockedPause, setLockedPause] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const paused = lockedPause || hovered;
 
-  const upfront = Math.trunc((amount * 30) / 100);
-  const balance = amount - upfront;
   const previewName = businessName.trim() || "Your Business Name";
   const previewMeta = [city.trim() || "Lagos", sells.trim() || "Provisions & groceries, perfumes"].join(" · ");
 
-  const goTo = (idx: number) => {
-    const clamped = Math.max(0, Math.min(3, idx));
-    setActive(clamped);
+  const scrollToSlide = (idx: number) => {
     const track = trackRef.current;
-    const card = track?.children[clamped] as HTMLElement | undefined;
+    const card = track?.children[idx] as HTMLElement | undefined;
     if (track && card) track.scrollTo({ left: card.offsetLeft, behavior: "smooth" });
   };
+
+  useEffect(() => {
+    if (paused) return;
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = window.setInterval(() => {
+      setActive((prev) => {
+        const next = (prev + 1) % 4;
+        scrollToSlide(next);
+        return next;
+      });
+    }, STORY_DURATION_MS);
+    return () => window.clearInterval(id);
+  }, [paused]);
 
   const handleScroll = () => {
     const track = trackRef.current;
@@ -101,18 +109,33 @@ function VendorShowcase({
     if (best !== active) setActive(best);
   };
 
+  const manualSelect = (idx: number) => {
+    const clamped = Math.max(0, Math.min(3, idx));
+    setLockedPause(true);
+    setActive(clamped);
+    scrollToSlide(clamped);
+  };
+
   return (
     <section
-      className="vj-deck"
+      className={`vj-deck${paused ? " paused" : ""}`}
       aria-roledescription="carousel"
       aria-label="Why sellers join ProcureAI"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onTouchStart={() => setLockedPause(true)}
+      onPointerDown={(e) => {
+        if (e.pointerType !== "mouse") setLockedPause(true);
+      }}
+      onFocus={() => setHovered(true)}
+      onBlur={() => setHovered(false)}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") {
           e.preventDefault();
-          goTo(active + 1);
+          manualSelect(active + 1);
         } else if (e.key === "ArrowLeft") {
           e.preventDefault();
-          goTo(active - 1);
+          manualSelect(active - 1);
         }
       }}
     >
@@ -124,133 +147,71 @@ function VendorShowcase({
             role="tab"
             aria-selected={active === i}
             aria-label={`Slide ${i + 1} of 4`}
-            className={`vj-bar${i === active ? " on" : i < active ? " done" : ""}`}
-            onClick={() => goTo(i)}
-          />
+            className={`vj-bar${i < active ? " done" : ""}`}
+            onClick={() => manualSelect(i)}
+          >
+            {i === active ? <span key={active} className="vj-bar-fill" /> : null}
+          </button>
         ))}
-      </div>
-
-      <div className="vj-deck-meta">
-        <span className="vj-deck-hint">{active + 1} / 4 · {active < 3 ? "Swipe →" : "Ready to join"}</span>
-        <div className="vj-nav">
-          <button
-            type="button"
-            className="vj-nav-btn"
-            aria-label="Previous slide"
-            disabled={active === 0}
-            onClick={() => goTo(active - 1)}
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            className="vj-nav-btn"
-            aria-label="Next slide"
-            disabled={active === 3}
-            onClick={() => goTo(active + 1)}
-          >
-            ›
-          </button>
-        </div>
       </div>
 
       <div ref={trackRef} className="vj-track" onScroll={handleScroll} tabIndex={0}>
         <article className="vj-slide" aria-label="01 Get paid first">
           <span className="vj-eyebrow">01 · Get paid first</span>
-          <h2 className="vj-slide-title">Stop delivering on trust and chasing your balance.</h2>
-          <div className="vj-seg" role="group" aria-label="Example order amount">
-            {SHOWCASE_AMOUNTS.map((a) => (
-              <button
-                key={a.naira}
-                type="button"
-                aria-pressed={amount === a.naira}
-                className={`vj-seg-btn${amount === a.naira ? " on" : ""}`}
-                onClick={() => setAmount(a.naira)}
-              >
-                {a.label}
-              </button>
-            ))}
-          </div>
+          <h2 className="vj-slide-title">Get paid before you start work.</h2>
           <div className="vj-split-bar" aria-hidden="true">
             <span className="vj-split-up" />
             <span className="vj-split-hold" />
           </div>
-          <div className="vj-split">
-            <div className="vj-box">
-              <span className="vj-box-label">Paid before you start (30%)</span>
-              <span className="vj-box-val green">{fmtNaira(upfront)}</span>
-            </div>
-            <div className="vj-box">
-              <span className="vj-box-label">Held until delivery (70%)</span>
-              <span className="vj-box-val">{fmtNaira(balance)}</span>
-            </div>
-          </div>
-          <p className="note" style={{ margin: 0, fontSize: 13 }}>
-            Buyer pays before work begins. First 3 orders start at 10% upfront while your record builds.
+          <p className="note" style={{ margin: 0, fontSize: 14 }}>
+            <strong style={{ color: "var(--green)" }}>30% paid upfront</strong> when the buyer pays ·{" "}
+            <strong style={{ color: "var(--ink)" }}>70% held</strong> until delivery. (10% upfront on your first 3 orders.)
           </p>
         </article>
 
         <article className="vj-slide" aria-label="02 Day-1 trust page">
           <span className="vj-eyebrow">02 · Day-1 trust page</span>
-          <h2 className="vj-slide-title">Turn hesitant WhatsApp &amp; IG buyers into paid orders.</h2>
+          <h2 className="vj-slide-title">Close hesitant WhatsApp &amp; IG buyers.</h2>
           <div className="vj-preview">
-            <div style={{ display: "flex", gap: 10, justifyContent: "space-between", alignItems: "flex-start" }}>
-              <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
+            <div style={{ display: "flex", gap: 10, justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "grid", gap: 3, minWidth: 0 }}>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                   <span className="founding-badge">Founding vendor</span>
-                  <span className="note" style={{ fontSize: 12, margin: 0, color: "var(--green)", fontWeight: 600 }}>✓ Verified business</span>
+                  <span className="note" style={{ fontSize: 12, margin: 0, color: "var(--green)", fontWeight: 600 }}>✓ Verified</span>
                 </div>
-                <strong style={{ fontSize: 16, overflowWrap: "anywhere" }}>{previewName}</strong>
-                <span className="note" style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{previewMeta}</span>
+                <strong style={{ fontSize: 15, overflowWrap: "anywhere" }}>{previewName}</strong>
+                <span className="note" style={{ fontSize: 12, margin: 0, overflowWrap: "anywhere" }}>{previewMeta}</span>
               </div>
-              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ flexShrink: 0, color: "var(--ink)" }}>
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ flexShrink: 0, color: "var(--ink)" }}>
                 <rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.7" />
                 <rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.7" />
                 <rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.7" />
                 <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h3v1h-3zM19 14h2v2h-2z" fill="currentColor" />
               </svg>
             </div>
-            <span className="note" style={{ fontSize: 12, margin: 0 }}>Buyer&apos;s money held safely until delivery</span>
           </div>
           <p className="note" style={{ margin: 0, fontSize: 13 }}>
-            Get your public link and QR code for Instagram &amp; WhatsApp the minute you register.
+            Shareable link &amp; QR code ready the moment you register.
           </p>
         </article>
 
         <article className="vj-slide" aria-label="03 Free buyer leads">
           <span className="vj-eyebrow">03 · Free buyer leads</span>
-          <h2 className="vj-slide-title">Zero ad spend. Only hear when a buyer is ready.</h2>
-          <div className="vj-chat">
-            <div className="vj-bubble buyer">
-              <span className="vj-bubble-kicker">Buyer request</span>
-              <span>&ldquo;Need 5 cartons of Indomie &amp; Peak milk in Owerri by Friday&rdquo;</span>
-            </div>
-            <div className="vj-bubble seller">
-              <span className="vj-bubble-kicker">Your reply · ₦0 ads</span>
-              <span>Reply in plain English on one link — no store setup needed</span>
-            </div>
-          </div>
-          <p className="note" style={{ margin: 0, fontSize: 13 }}>
-            Built for focused shops (perfumes, fashion, printing) and multi-item provisions stores.
+          <h2 className="vj-slide-title">Zero ad spend. Buyers come to you.</h2>
+          <p className="note" style={{ margin: 0, fontSize: 14 }}>
+            Buyers ask for what you sell — reply in plain English on one link, no store setup needed. Works for single-niche shops, provisions stores, and multi-arm brands.
           </p>
         </article>
 
-        <article className="vj-slide" aria-label="04 Fair ranking and founding perk">
-          <span className="vj-eyebrow">04 · Fair ranking &amp; founding perk</span>
-          <h2 className="vj-slide-title">Compete with real businesses, never fake prices.</h2>
-          <ul className="vj-steps">
-            <li>
-              <span className="vj-step-n">✓</span>
-              <span>Verified-only competition — every seller is live-checked with their bank or CAC.</span>
-            </li>
-            <li>
-              <span className="vj-step-n">✓</span>
-              <span>Repeat buyers ask you first, and proven sellers win up to 5% above the cheapest quote.</span>
-            </li>
-          </ul>
+        <article className="vj-slide" aria-label="04 Fair ranking">
+          <span className="vj-eyebrow">04 · Fair ranking</span>
+          <h2 className="vj-slide-title">Real businesses only. ₦0 fee for 6 months.</h2>
+          <p className="note" style={{ margin: 0, fontSize: 14 }}>
+            Every seller is live-checked. Repeat buyers ask you first, and proven sellers win up to 5% above the cheapest quote.
+          </p>
           <div className="vj-cta-row">
             <span className="note" style={{ margin: 0, fontSize: 13 }}>
-              Founding vendors pay <strong>₦0 seller fee</strong> for their first 6 months.
+              Register free below.
             </span>
             <button type="button" className="vj-jump-btn" onClick={onStart}>
               Start registering ↓
@@ -361,23 +322,77 @@ function BankPicker({
   );
 }
 
-/** Vendor registration: once, on a phone. Afterwards buyers' requests that match find them, and quoting is one message. */
+type BankStatus =
+  | { state: "idle" }
+  | { state: "checking" }
+  | { state: "verified"; accountName: string }
+  | { state: "invalid"; message: string }
+  | { state: "note"; message: string };
+
+/** Vendor registration: once, on a phone, or adding another business arm under the same account. */
 export function VendorJoin({
   banks,
   banksError,
   signedInEmail,
   foundingSpotsLeft = 0,
+  addingAnother = false,
 }: {
   banks: Array<{ name: string; code: string }>;
   banksError: string | null;
   signedInEmail: string | null;
   foundingSpotsLeft?: number;
+  addingAnother?: boolean;
 }) {
   const [f, setF] = useState<Fields>({ ...EMPTY, email: signedInEmail ?? "" });
   const send = useAction<Partial<Fields>, { id: string; businessName: string; foundingNumber: number | null }>("/api/vendors/register");
   const [founding, setFounding] = useState<number | null>(null);
   const [done, setDone] = useState<{ id: string; name: string } | null>(null);
   const [showPw, setShowPw] = useState(false);
+  const [bankStatus, setBankStatus] = useState<BankStatus>({ state: "idle" });
+
+  useEffect(() => {
+    const bankCode = f.bankCode.trim();
+    const accountNumber = f.accountNumber.trim();
+    if (!bankCode || !/^\d{10}$/.test(accountNumber)) {
+      setBankStatus({ state: "idle" });
+      return;
+    }
+    const ac = new AbortController();
+    setBankStatus({ state: "checking" });
+    void fetch("/api/vendors/resolve-bank", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bankCode, accountNumber }),
+      signal: ac.signal,
+    })
+      .then(async (res) => {
+        const data = (await res.json()) as {
+          status?: "verified" | "invalid" | "skipped" | "unavailable";
+          accountName?: string | null;
+          message?: string;
+          error?: { message?: string };
+        };
+        if (ac.signal.aborted) return;
+        if (!res.ok) {
+          setBankStatus({ state: "note", message: data.error?.message || "We'll confirm your account before payout." });
+          return;
+        }
+        if (data.status === "verified" && data.accountName) {
+          const verifiedName = data.accountName;
+          setBankStatus({ state: "verified", accountName: verifiedName });
+          setF((s) => (s.ownerName.trim() ? s : { ...s, ownerName: verifiedName }));
+        } else if (data.status === "invalid") {
+          setBankStatus({ state: "invalid", message: data.message ?? "Could not resolve that account number." });
+        } else {
+          setBankStatus({ state: "note", message: data.message ?? "We'll confirm your account before your first payout." });
+        }
+      })
+      .catch((err: unknown) => {
+        if ((err as { name?: string })?.name === "AbortError") return;
+        setBankStatus({ state: "note", message: "We'll confirm your account before your first payout." });
+      });
+    return () => ac.abort();
+  }, [f.bankCode, f.accountNumber]);
   const issues = ((send.error?.details as { issues?: Array<{ path: string; message: string }> } | undefined)?.issues ?? []).reduce<Record<string, string>>(
     (acc, i) => ({ ...acc, [i.path]: i.message }),
     {},
@@ -449,12 +464,14 @@ export function VendorJoin({
             });
           }}
         >
-          <div className="label">For vendors</div>
-          <h1>Register once. Get paid before you start.</h1>
+          <div className="label">{addingAnother ? "New business arm" : "For vendors"}</div>
+          <h1>{addingAnother ? "Add another business under your account." : "Register once. Get paid before you start."}</h1>
           <p className="note" style={{ margin: "2px 0 0" }}>
-            Free to join. Verified buyers, staged payouts, and your own trust page from day one.
+            {addingAnother
+              ? "Each arm gets its own products and public trust page, while sharing your single login."
+              : "Free to join. Verified buyers, staged payouts, and your own trust page from day one."}
           </p>
-          {foundingSpotsLeft > 0 ? (
+          {!addingAnother && foundingSpotsLeft > 0 ? (
             <div className="callout-codes" role="note" style={{ padding: "12px 14px" }}>
               <span className="founding-badge">Founding vendor · {foundingSpotsLeft} of 100 spots left</span>
               <p className="note" style={{ margin: "8px 0 0", fontSize: 13 }}>
@@ -462,18 +479,25 @@ export function VendorJoin({
               </p>
             </div>
           ) : null}
-          <VendorShowcase
-            businessName={f.businessName}
-            city={f.city}
-            sells={f.sells}
-            onStart={() => {
-              const el = document.getElementById("j-businessName");
-              el?.scrollIntoView({ behavior: "smooth", block: "center" });
-              el?.focus({ preventScroll: true });
-            }}
-          />
+          {addingAnother ? null : (
+            <VendorShowcase
+              businessName={f.businessName}
+              city={f.city}
+              sells={f.sells}
+              onStart={() => {
+                const el = document.getElementById("j-businessName");
+                el?.scrollIntoView({ behavior: "smooth", block: "center" });
+                el?.focus({ preventScroll: true });
+              }}
+            />
+          )}
           {field("businessName", "Business name", { autoComplete: "organization" })}
           {field("phone", "Phone (where buyers' requests reach you)", { type: "tel", inputMode: "tel", autoComplete: "tel", placeholder: "0803 412 7781" })}
+          {addingAnother ? (
+            <p className="note" style={{ margin: "-6px 0 0", fontSize: 13 }}>
+              Use the direct WhatsApp/phone number for this business arm.
+            </p>
+          ) : null}
           <div className="field">
             <label htmlFor="j-sells">What you sell</label>
             <input
@@ -545,10 +569,25 @@ export function VendorJoin({
             {issues.bankCode ? <span className="form-error">{issues.bankCode}</span> : null}
           </div>
           {field("accountNumber", "Business account number", { inputMode: "numeric", pattern: "[0-9]*", maxLength: 10, autoComplete: "off" })}
+          <div aria-live="polite" style={{ marginTop: -6 }}>
+            {bankStatus.state === "checking" ? (
+              <p className="note" style={{ margin: 0, fontSize: 13 }}>Checking account with your bank…</p>
+            ) : bankStatus.state === "verified" ? (
+              <p className="note" style={{ margin: 0, fontSize: 13, color: "var(--green)", fontWeight: 600 }}>
+                ✓ Account confirmed: {bankStatus.accountName}
+              </p>
+            ) : bankStatus.state === "invalid" ? (
+              <p className="form-error" style={{ margin: 0 }}>{bankStatus.message}</p>
+            ) : bankStatus.state === "note" ? (
+              <p className="note" style={{ margin: 0, fontSize: 13 }}>{bankStatus.message}</p>
+            ) : null}
+          </div>
           {field("email", "Business email", { type: "email", inputMode: "email", autoComplete: "email" })}
           {signedInEmail ? (
             <p className="note" style={{ margin: 0, fontSize: 14 }}>
-              This profile joins your account ({signedInEmail}).
+              {addingAnother
+                ? `This business joins your account (${signedInEmail}) — you can switch between your businesses anytime from your dashboard.`
+                : `This profile joins your account (${signedInEmail}).`}
             </p>
           ) : (
             <>
@@ -576,8 +615,8 @@ export function VendorJoin({
             </span>
           </label>
           {issues.consent ? <span className="form-error">{issues.consent}</span> : null}
-          <button type="submit" className="btn" style={{ marginTop: 8 }} disabled={send.pending}>
-            {send.pending ? <Spinner label="Registering" /> : "Register my business"}
+          <button type="submit" className="btn" style={{ marginTop: 8 }} disabled={send.pending || bankStatus.state === "invalid"}>
+            {send.pending ? <Spinner label={addingAnother ? "Adding business" : "Registering"} /> : addingAnother ? "Add business arm" : "Register my business"}
           </button>
           <div aria-live="polite">{send.error && !Object.keys(issues).length ? <p className="form-error">{send.error.message}</p> : null}</div>
         </form>

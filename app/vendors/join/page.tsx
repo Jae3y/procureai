@@ -14,10 +14,17 @@ export const metadata: Metadata = pageMetadata({
   description: "Register once to get buyers' requests and reply in your own words. Listing is free, and the first 100 vendors become Founding Vendors with a permanent badge.",
 });
 
-/** /vendors/join — a vendor registers once; from then on a quote is just the reply in their own words. */
-export default async function VendorJoinPage() {
+/** /vendors/join — a vendor registers once, or adds another business arm via ?add=1. */
+export default async function VendorJoinPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ add?: string }>;
+}) {
+  const sp = searchParams ? await searchParams : {};
+  const adding = sp.add === "1";
   const [account, taken] = await Promise.all([pageAccount(), foundingSpotsTaken()]);
-  if (account?.vendorContactId) redirect("/vendor");
+  if (account?.vendorContactId && !adding) redirect("/vendor");
+  const addingAnother = Boolean(account?.vendorContactId && adding);
   const foundingSpotsLeft = Math.max(0, FOUNDING_VENDOR_LIMIT - taken);
   let banks: Array<{ name: string; code: string }> = [];
   let banksError: string | null = null;
@@ -29,5 +36,13 @@ export default async function VendorJoinPage() {
     log.warn({ err: err.message }, "could not load Kora's bank list for vendor registration");
     banksError = err.userMessage;
   }
-  return <VendorJoin banks={banks} banksError={banksError} signedInEmail={account?.email ?? null} foundingSpotsLeft={foundingSpotsLeft} />;
+  return (
+    <VendorJoin
+      banks={banks}
+      banksError={banksError}
+      signedInEmail={account?.email ?? null}
+      foundingSpotsLeft={foundingSpotsLeft}
+      addingAnother={addingAnother}
+    />
+  );
 }

@@ -146,8 +146,9 @@ export async function inviteVendors(requestId: string, opts: { pinnedContactId?:
       },
     });
     invites.push({ vendorId: vendor.id, label, phone: c.phone, businessName: c.businessName, token });
-    if (c.account) {
-      await notify(db(), { accountId: c.account.id, kind: "invite", title: "A buyer needs what you sell", body: `${request.quantity.toLocaleString("en-NG")} × ${request.item}, by ${request.deadline.toISOString().slice(0, 10)}. Reply with your price.`, href: `/v/${token}` });
+    const notifyAccountId = c.ownerAccountId ?? c.account?.id;
+    if (notifyAccountId) {
+      await notify(db(), { accountId: notifyAccountId, kind: "invite", title: "A buyer needs what you sell", body: `${request.quantity.toLocaleString("en-NG")} × ${request.item}, by ${request.deadline.toISOString().slice(0, 10)}. Reply with your price.`, href: `/v/${token}` });
     }
   }
   await requestEvent(requestId, { kind: "info", title: `Asked ${contacts.length} vendors`, detail: `Searched ${directory.length} in the directory and matched ${contacts.length} to "${request.item}"${contacts.length ? `: ${contacts.map((c) => c.businessName).join(", ")}` : ""}` });

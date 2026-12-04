@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
+import { signUp } from "@/lib/domain/accounts";
 import { normalizeNigerianPhone, registerVendor, type VendorRegistration } from "@/lib/domain/vendor-profiles";
 import { submitQuote } from "@/lib/domain/vendors";
+import { buildVendorDashboard } from "@/lib/views/account-view";
 import { buildVendorView } from "@/lib/views/vendor-view";
+import { accountSessionCookie } from "@/lib/http/session";
+import { POST as switchStorefrontPost } from "@/app/api/vendor/storefronts/switch/route";
 import { POST as quotePost } from "@/app/api/vendors/[token]/quote/route";
 import { POST as registerPost } from "@/app/api/vendors/register/route";
 import { makeRequest, makeVendor } from "../helpers/factories";
@@ -72,6 +76,95 @@ describe("vendor registration", () => {
     const c = await db().vendorContact.findUniqueOrThrow({ where: { phone: "+234 803 555 0101" } });
     expect(c.businessName).toBe("Owerri Prints Ltd");
     expect(c.registeredAt).not.toBeNull();
+  });
+
+  it("lets a conglomerate owner add multiple business arms under one login and switch between them", async () => {
+    const account = await signUp({
+      name: "Emeka Group",
+      email: "group@example.ng",
+      password: "UniqueLongPassword!91",
+    });
+    const session = accountSessionCookie(account);
+    const cookieHeader = session.split(";")[0] ?? session;
+
+    const postArm = (body: Record<string, unknown>) =>
+      registerPost(
+        new Request("http://localhost:3000/api/vendors/register", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            cookie: cookieHeader,
+          },
+          body: JSON.stringify(body),
+        }),
+        { params: Promise.resolve({}) },
+      );
+
+    const wrongOwnerRes = await postArm({
+      businessName: "Fake Name Ltd",
+      phone: "0803 111 0000",
+      sells: "Automobiles and parts",
+      city: "Lagos",
+      ownerName: "Emeka Okafor",
+      bankCode: "058",
+      accountNumber: "0123456789",
+      email: "wrong@example.ng",
+      consent: true,
+    });
+    expect(wrongOwnerRes.status).toBe(400);
+
+    const arm1Res = await postArm({
+      businessName: "Emeka Motors",
+      phone: "0803 111 0001",
+      sells: "Automobiles and parts, brake pads",
+      city: "Lagos",
+      ownerName: "Michael John Doe",
+      bankCode: "058",
+      accountNumber: "0123456789",
+      email: "motors@example.ng",
+      consent: true,
+    });
+    expect(arm1Res.status).toBe(201);
+    const arm1 = (await arm1Res.json()) as { id: string };
+
+    const arm2Res = await postArm({
+      businessName: "Emeka Smart Tech",
+      phone: "0803 111 0002",
+      sells: "Smart gadgets, routers, robotics sensors",
+      city: "Abuja",
+      ownerName: "Michael John Doe",
+      bankCode: "058",
+      accountNumber: "0123456789",
+      email: "tech@example.ng",
+      consent: true,
+    });
+    expect(arm2Res.status).toBe(201);
+    const arm2 = (await arm2Res.json()) as { id: string };
+
+    const updatedAcc = await db().account.findUniqueOrThrow({ where: { id: account.id } });
+    expect(updatedAcc.vendorContactId).toBe(arm2.id);
+
+    const dash1 = await buildVendorDashboard({ ...updatedAcc, vendorContactId: arm2.id });
+    expect(dash1.storefronts.map((s) => ({ id: s.id, active: s.active }))).toEqual([
+      { id: arm1.id, active: false },
+      { id: arm2.id, active: true },
+    ]);
+
+    const swRes = await switchStorefrontPost(
+      new Request("http://localhost:3000/api/vendor/storefronts/switch", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: cookieHeader,
+        },
+        body: JSON.stringify({ contactId: arm1.id }),
+      }),
+      { params: Promise.resolve({}) },
+    );
+    expect(swRes.status).toBe(200);
+    expect((await db().account.findUniqueOrThrow({ where: { id: account.id } })).vendorContactId).toBe(arm1.id);
   });
 
   it("checks the phone, consent and fields", async () => {

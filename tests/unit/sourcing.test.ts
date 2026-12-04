@@ -55,4 +55,14 @@ describe("shortlist — Nigerian niche and multi-category shops", () => {
     const picked = shortlist(contacts, "industrial thermometer");
     expect(picked.map((c) => c.id)).toEqual(["variety", "minimart"]);
   });
+
+  it("matches automobile and smart-tech conglomerate arms cleanly", () => {
+    const contacts = [
+      seller("motors", "automobiles and parts, brake pads, tyres", 1),
+      seller("tech", "smart gadgets & tech, routers, drones, engineering sensors", 2),
+      seller("food", "provisions and groceries", 3),
+    ];
+    expect(shortlist(contacts, "Toyota Camry brake pads and tyres").map((c) => c.id)).toEqual(["motors"]);
+    expect(shortlist(contacts, "MikroTik router and IoT sensors").map((c) => c.id)).toEqual(["tech"]);
+  });
 });

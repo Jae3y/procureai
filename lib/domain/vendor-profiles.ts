@@ -15,6 +15,8 @@ import { DomainError } from "./errors";
  * (updateVendorProfile), and tells the account's email address that it happened.
  */
 
+export const MAX_STOREFRONTS_PER_ACCOUNT = 10;
+
 export type VendorRegistration = {
   businessName: string;
   phone: string;
@@ -27,6 +29,8 @@ export type VendorRegistration = {
   accountNumber: string;
   email: string;
   consent: boolean;
+  /** Set when registered from a signed-in account (including adding a second business arm). */
+  ownerAccountId?: string | undefined;
 };
 
 /** "08034127781", "2348034127781", "+234 803 412 7781" → "+234 803 412 7781". */
@@ -51,14 +55,22 @@ export async function registerVendor(input: VendorRegistration, attribution?: At
     accountNumber: input.accountNumber.trim(),
     email: input.email.trim().toLowerCase(),
     registeredAt: new Date(),
+    ...(input.ownerAccountId ? { ownerAccountId: input.ownerAccountId } : {}),
     ...attribution,
   };
-  const taken = () => new DomainError("already_registered", "This phone number is already registered on ProcureAI. Sign in to change your details.", 409);
+  const taken = (ownerId?: string | null) =>
+    new DomainError(
+      "already_registered",
+      input.ownerAccountId && ownerId === input.ownerAccountId
+        ? "This phone number is already used on one of your businesses. Enter a separate phone number for this business arm."
+        : "This phone number is already registered on ProcureAI. Sign in to change your details.",
+      409,
+    );
   const existing = await db().vendorContact.findUnique({ where: { phone } });
   if (existing) {
     // Only an unregistered directory entry can be claimed, and only once (the WHERE makes two racing sign-ups converge).
     const { count } = await db().vendorContact.updateMany({ where: { id: existing.id, registeredAt: null }, data: profile });
-    if (count === 0) throw taken();
+    if (count === 0) throw taken(existing.ownerAccountId);
     return { id: existing.id, businessName: profile.businessName, foundingNumber: await claimFoundingSpot(existing.id) };
   }
   try {

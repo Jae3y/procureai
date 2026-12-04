@@ -92,6 +92,7 @@ export async function buildAccountView(account: Account): Promise<AccountView> {
 
 export type VendorDashboardView = {
   notifications: NotificationRow[];
+  storefronts: Array<{ id: string; businessName: string; city: string; active: boolean }>;
   profile: { businessName: string; phone: string; sells: string; city: string; rcNumber: string; ownerName: string; bankCode: string; accountNumber: string; email: string; foundingNumber: number | null };
   /** A bank change waiting out its 24 hours. */
   pendingBank: { accountEnding: string; effective: string } | null;
@@ -107,9 +108,14 @@ export type VendorDashboardView = {
 /** Everything goes through the vendor's own invite link, so the dashboard and a shared link show the same screen. */
 export async function buildVendorDashboard(account: Account & { vendorContactId: string }): Promise<VendorDashboardView> {
   await applyDueBankChange(account.vendorContactId);
-  const [notifications, contact, vendors, listings, record] = await Promise.all([
+  const [notifications, contact, ownedContacts, vendors, listings, record] = await Promise.all([
     notificationsOf(account.id),
     db().vendorContact.findUniqueOrThrow({ where: { id: account.vendorContactId } }),
+    db().vendorContact.findMany({
+      where: { OR: [{ ownerAccountId: account.id }, { id: account.vendorContactId }] },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, businessName: true, city: true },
+    }),
     db().vendor.findMany({
       where: { contactId: account.vendorContactId, request: { isDemo: false } },
       orderBy: { inviteExpiresAt: "desc" },
@@ -127,6 +133,12 @@ export async function buildVendorDashboard(account: Account & { vendorContactId:
   const hrefOf = (v: (typeof vendors)[number]) => `/v/${inviteTokenFor(v.request.id, v.label)}`;
   return {
     notifications,
+    storefronts: ownedContacts.map((s) => ({
+      id: s.id,
+      businessName: s.businessName,
+      city: s.city,
+      active: s.id === account.vendorContactId,
+    })),
     profile: {
       businessName: contact.businessName,
       foundingNumber: contact.foundingNumber,

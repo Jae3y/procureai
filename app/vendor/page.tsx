@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import QRCode from "qrcode";
-import { Notifications, SignOutButton, VendorInvitations, VendorProfileForm, VendorRecord, VendorShareCard } from "@/components/account-dashboard";
+import { Notifications, SignOutButton, StorefrontSwitcher, VendorInvitations, VendorProfileForm, VendorRecord, VendorShareCard } from "@/components/account-dashboard";
 import { ListingsManager } from "@/components/marketplace";
 import { SiteShell } from "@/components/site-shell";
 import { CATEGORIES } from "@/lib/domain/listings";
@@ -45,6 +45,7 @@ export default async function VendorDashboardPage() {
         <p className="note">
           You&apos;re paid through ProcureAI: 30% when the buyer&apos;s money is held (10% on your first 3 orders), the rest on delivery. <Link href="/account">Your buyer account</Link>
         </p>
+        <StorefrontSwitcher storefronts={v.storefronts} />
         <Notifications rows={v.notifications} />
         <VendorRecord v={v} />
         <VendorShareCard businessName={v.profile.businessName} publicPath={publicPath} publicUrl={publicUrl} qrDataUrl={qrDataUrl} />

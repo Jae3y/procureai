@@ -55,6 +55,45 @@ export function SignOutButton() {
   );
 }
 
+export function StorefrontSwitcher({ storefronts }: { storefronts: VendorDashboardView["storefronts"] }) {
+  const router = useRouter();
+  const switchFn = useAction<{ contactId: string }, { ok: boolean; contactId: string }>("/api/vendor/storefronts/switch");
+  return (
+    <div className="account-block" style={{ paddingTop: 14, paddingBottom: 14 }}>
+      <div className="account-block-head" style={{ marginBottom: 10 }}>
+        <h2>{storefronts.length > 1 ? "Your businesses" : "Storefronts"}</h2>
+        <Link href="/vendors/join?add=1" className="btn-2 btn-sm">
+          + Add another business
+        </Link>
+      </div>
+      {storefronts.length > 1 ? (
+        <div className="vj-pills" role="group" aria-label="Switch active business">
+          {storefronts.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={`vj-pill${s.active ? " on" : ""}`}
+              disabled={switchFn.pending || s.active}
+              onClick={() =>
+                void switchFn.run({ contactId: s.id }).then((r) => {
+                  if (r.ok) router.refresh();
+                })
+              }
+            >
+              {s.active ? `✓ ${s.businessName}` : s.businessName} · {s.city}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="note" style={{ margin: 0, fontSize: 14 }}>
+          Run multiple business arms (e.g. automobiles, gadgets, or retail) under one brand? Add each business separately so buyers find the right shop fast.
+        </p>
+      )}
+      {switchFn.error ? <p className="form-error">{switchFn.error.message}</p> : null}
+    </div>
+  );
+}
+
 export function Notifications({ rows }: { rows: NotificationRow[] }) {
   const router = useRouter();
   const read = useAction("/api/account/notifications/read");

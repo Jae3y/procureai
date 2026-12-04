@@ -154,6 +154,7 @@ model Account {
   buyer               Buyer            @relation(fields: [buyerId], references: [id])
   vendorContactId     String?          @unique
   vendorContact       VendorContact?   @relation(fields: [vendorContactId], references: [id])
+  storefronts         VendorContact[]  @relation("OwnedStorefronts")
   /// ProcureAI Plus membership: active while this is in the future.
   plusUntil           DateTime?
   aiUses              AiDailyUse[]
@@ -246,7 +247,11 @@ model VendorContact {
   ref                    String?
   referrerHost           String?
   account                Account?
+  ownerAccountId         String?
+  ownerAccount           Account?  @relation("OwnedStorefronts", fields: [ownerAccountId], references: [id], onDelete: SetNull)
   listings               Listing[]
+
+  @@index([ownerAccountId])
 }
 
 model Request {

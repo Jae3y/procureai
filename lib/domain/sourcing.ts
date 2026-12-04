@@ -78,6 +78,17 @@ const TRADE_GROUPS: readonly (readonly string[])[] = [
     "cement", "paint", "tile", "tiles", "iron", "rod", "plumbing", "electrical", "building",
     "hardware", "wire", "cable", "pipe", "pipes", "roofing", "zinc",
   ],
+  // Automobiles / parts / fleet
+  [
+    "auto", "automobile", "automobiles", "car", "cars", "vehicle", "vehicles", "spare", "spares",
+    "part", "parts", "tyre", "tyres", "tire", "tires", "brake", "brakes", "engine", "lubricant", "truck",
+  ],
+  // Smart gadgets / tech / engineering
+  [
+    "tech", "technology", "technologies", "gadget", "gadgets", "smart", "smartwatch", "drone",
+    "drones", "robotics", "hardware", "software", "engineering", "sensor", "sensors", "iot",
+    "server", "servers", "router", "networking", "camera", "cctv", "device", "devices",
+  ],
 ];
 
 const WORD_TO_GROUPS = (() => {
@@ -96,7 +107,7 @@ const WORD_TO_GROUPS = (() => {
 })();
 
 const BROAD_MERCHANT_WORDS = new Set(
-  ["general", "variety", "supermarket", "minimart", "mart", "merchandise", "wholesale", "multi", "provision"].map(stem),
+  ["general", "variety", "supermarket", "minimart", "mart", "merchandise", "wholesale", "multi"].map(stem),
 );
 
 function groupsOf(words: Iterable<string>): Set<number> {
