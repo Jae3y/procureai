@@ -52,172 +52,157 @@ function togglePreset(raw: string, preset: string): string {
   return joined.length <= 400 ? joined : raw;
 }
 
-const STORY_DURATION_MS = 4500;
+type AdvantageCard = {
+  id: string;
+  tag: string;
+  title: string;
+  body: string;
+  accent?: boolean;
+};
+
+const ADVANTAGE_CARDS: readonly AdvantageCard[] = [
+  {
+    id: "upfront",
+    tag: "Paid upfront",
+    title: "Get paid before you start work.",
+    body: "30% goes to your account the moment the buyer pays, and 70% is held safely until delivery.",
+    accent: true,
+  },
+  {
+    id: "trust-page",
+    tag: "Day-one trust page",
+    title: "Turn hesitant IG & WhatsApp buyers into orders.",
+    body: "Get a verified public link and QR code you can drop in your bio and chats from day one.",
+  },
+  {
+    id: "zero-ads",
+    tag: "Zero ad spend",
+    title: "Buyers come straight to you.",
+    body: "No boosting posts. Only hear when a real buyer wants what you sell, and reply in plain English.",
+  },
+  {
+    id: "fair-ranking",
+    tag: "Fair ranking",
+    title: "Real businesses only. Never outpriced by fakes.",
+    body: "Every seller is live-checked. Nobody can pay to rank above you.",
+  },
+  {
+    id: "repeat-buyers",
+    tag: "Repeat business",
+    title: "Customers you win come back to you first.",
+    body: "Every finished order builds your verified track record and gives you priority on reorders.",
+  },
+  {
+    id: "founding-perk",
+    tag: "Founding perk",
+    title: "₦0 seller fees for your first 6 months.",
+    body: "Join free now and lock in your permanent Founding Vendor badge.",
+    accent: true,
+  },
+];
 
 function VendorShowcase({
   businessName,
   city,
-  sells,
   onStart,
 }: {
   businessName: string;
   city: string;
-  sells: string;
   onStart: () => void;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(0);
-  const [lockedPause, setLockedPause] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const paused = lockedPause || hovered;
+  const interactingRef = useRef(false);
+  const resumeTimerRef = useRef<number | null>(null);
 
-  const previewName = businessName.trim() || "Your Business Name";
-  const previewMeta = [city.trim() || "Lagos", sells.trim() || "Provisions & groceries, perfumes"].join(" · ");
-
-  const scrollToSlide = (idx: number) => {
-    const track = trackRef.current;
-    const card = track?.children[idx] as HTMLElement | undefined;
-    if (track && card) track.scrollTo({ left: card.offsetLeft, behavior: "smooth" });
+  const pauseBriefly = () => {
+    interactingRef.current = true;
+    if (resumeTimerRef.current !== null) window.clearTimeout(resumeTimerRef.current);
+    resumeTimerRef.current = window.setTimeout(() => {
+      interactingRef.current = false;
+    }, 1400);
   };
 
   useEffect(() => {
-    if (paused) return;
+    const track = trackRef.current;
+    if (!track) return;
     if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const id = window.setInterval(() => {
-      setActive((prev) => {
-        const next = (prev + 1) % 4;
-        scrollToSlide(next);
-        return next;
-      });
-    }, STORY_DURATION_MS);
-    return () => window.clearInterval(id);
-  }, [paused]);
+
+    let rafId = 0;
+    let last = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.min(50, now - last);
+      last = now;
+      if (!interactingRef.current) {
+        const half = track.scrollWidth / 2;
+        if (half > 0) {
+          track.scrollLeft += dt * 0.045;
+          if (track.scrollLeft >= half) track.scrollLeft -= half;
+        }
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (resumeTimerRef.current !== null) window.clearTimeout(resumeTimerRef.current);
+    };
+  }, []);
 
   const handleScroll = () => {
     const track = trackRef.current;
-    if (!track) return;
-    let best = 0;
-    let bestDist = Infinity;
-    for (let i = 0; i < track.children.length; i++) {
-      const card = track.children[i] as HTMLElement;
-      const dist = Math.abs(card.offsetLeft - track.scrollLeft);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = i;
-      }
-    }
-    if (best !== active) setActive(best);
+    if (!track || !interactingRef.current) return;
+    const half = track.scrollWidth / 2;
+    if (half <= 0) return;
+    if (track.scrollLeft >= half) track.scrollLeft -= half;
+    else if (track.scrollLeft <= 1) track.scrollLeft += half - 2;
   };
 
-  const manualSelect = (idx: number) => {
-    const clamped = Math.max(0, Math.min(3, idx));
-    setLockedPause(true);
-    setActive(clamped);
-    scrollToSlide(clamped);
-  };
+  const labelPreview = businessName.trim() ? `${businessName.trim()}${city.trim() ? ` · ${city.trim()}` : ""}` : null;
 
   return (
-    <section
-      className={`vj-deck${paused ? " paused" : ""}`}
-      aria-roledescription="carousel"
-      aria-label="Why sellers join ProcureAI"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onTouchStart={() => setLockedPause(true)}
-      onPointerDown={(e) => {
-        if (e.pointerType !== "mouse") setLockedPause(true);
-      }}
-      onFocus={() => setHovered(true)}
-      onBlur={() => setHovered(false)}
-      onKeyDown={(e) => {
-        if (e.key === "ArrowRight") {
-          e.preventDefault();
-          manualSelect(active + 1);
-        } else if (e.key === "ArrowLeft") {
-          e.preventDefault();
-          manualSelect(active - 1);
-        }
-      }}
-    >
-      <div className="vj-bars" role="tablist" aria-label="Slide progress">
-        {[0, 1, 2, 3].map((i) => (
-          <button
-            key={i}
-            type="button"
-            role="tab"
-            aria-selected={active === i}
-            aria-label={`Slide ${i + 1} of 4`}
-            className={`vj-bar${i < active ? " done" : ""}`}
-            onClick={() => manualSelect(i)}
-          >
-            {i === active ? <span key={active} className="vj-bar-fill" /> : null}
-          </button>
-        ))}
-      </div>
-
-      <div ref={trackRef} className="vj-track" onScroll={handleScroll} tabIndex={0}>
-        <article className="vj-slide" aria-label="01 Get paid first">
-          <span className="vj-eyebrow">01 · Get paid first</span>
-          <h2 className="vj-slide-title">Get paid before you start work.</h2>
-          <div className="vj-split-bar" aria-hidden="true">
-            <span className="vj-split-up" />
-            <span className="vj-split-hold" />
-          </div>
-          <p className="note" style={{ margin: 0, fontSize: 14 }}>
-            <strong style={{ color: "var(--green)" }}>30% paid upfront</strong> when the buyer pays ·{" "}
-            <strong style={{ color: "var(--ink)" }}>70% held</strong> until delivery. (10% upfront on your first 3 orders.)
-          </p>
-        </article>
-
-        <article className="vj-slide" aria-label="02 Day-1 trust page">
-          <span className="vj-eyebrow">02 · Day-1 trust page</span>
-          <h2 className="vj-slide-title">Close hesitant WhatsApp &amp; IG buyers.</h2>
-          <div className="vj-preview">
-            <div style={{ display: "flex", gap: 10, justifyContent: "space-between", alignItems: "center" }}>
-              <div style={{ display: "grid", gap: 3, minWidth: 0 }}>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                  <span className="founding-badge">Founding vendor</span>
-                  <span className="note" style={{ fontSize: 12, margin: 0, color: "var(--green)", fontWeight: 600 }}>✓ Verified</span>
-                </div>
-                <strong style={{ fontSize: 15, overflowWrap: "anywhere" }}>{previewName}</strong>
-                <span className="note" style={{ fontSize: 12, margin: 0, overflowWrap: "anywhere" }}>{previewMeta}</span>
-              </div>
-              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ flexShrink: 0, color: "var(--ink)" }}>
-                <rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.7" />
-                <rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.7" />
-                <rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.7" />
-                <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h3v1h-3zM19 14h2v2h-2z" fill="currentColor" />
-              </svg>
-            </div>
-          </div>
-          <p className="note" style={{ margin: 0, fontSize: 13 }}>
-            Shareable link &amp; QR code ready the moment you register.
-          </p>
-        </article>
-
-        <article className="vj-slide" aria-label="03 Free buyer leads">
-          <span className="vj-eyebrow">03 · Free buyer leads</span>
-          <h2 className="vj-slide-title">Zero ad spend. Buyers come to you.</h2>
-          <p className="note" style={{ margin: 0, fontSize: 14 }}>
-            Buyers ask for what you sell — reply in plain English on one link, no store setup needed. Works for single-niche shops, provisions stores, and multi-arm brands.
-          </p>
-        </article>
-
-        <article className="vj-slide" aria-label="04 Fair ranking">
-          <span className="vj-eyebrow">04 · Fair ranking</span>
-          <h2 className="vj-slide-title">Real businesses only. ₦0 fee for 6 months.</h2>
-          <p className="note" style={{ margin: 0, fontSize: 14 }}>
-            Every seller is live-checked. Repeat buyers ask you first, and proven sellers win up to 5% above the cheapest quote.
-          </p>
-          <div className="vj-cta-row">
-            <span className="note" style={{ margin: 0, fontSize: 13 }}>
-              Register free below.
-            </span>
-            <button type="button" className="vj-jump-btn" onClick={onStart}>
-              Start registering ↓
-            </button>
-          </div>
-        </article>
+    <section className="vj-deck" aria-label="Why sellers join ProcureAI">
+      <div
+        ref={trackRef}
+        className="vj-track-endless"
+        onPointerDown={pauseBriefly}
+        onTouchStart={pauseBriefly}
+        onTouchMove={pauseBriefly}
+        onWheel={pauseBriefly}
+        onScroll={handleScroll}
+        onMouseEnter={() => {
+          interactingRef.current = true;
+        }}
+        onMouseLeave={() => {
+          interactingRef.current = false;
+        }}
+      >
+        {[0, 1].map((dup) =>
+          ADVANTAGE_CARDS.map((card) => (
+            <article
+              key={`${dup}-${card.id}`}
+              className={`vj-card-item${card.accent ? " accent" : ""}`}
+              aria-hidden={dup === 1 || undefined}
+            >
+              <span className="vj-kicker">{card.tag}</span>
+              <h2 className="vj-card-title">{card.title}</h2>
+              <p className="note" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.42 }}>
+                {card.id === "trust-page" && labelPreview ? `${labelPreview} — ${card.body}` : card.body}
+              </p>
+              {card.id === "founding-perk" ? (
+                <button
+                  type="button"
+                  className="vj-inline-cta"
+                  tabIndex={dup === 1 ? -1 : undefined}
+                  onClick={onStart}
+                >
+                  Start registering ↓
+                </button>
+              ) : null}
+            </article>
+          )),
+        )}
       </div>
     </section>
   );
@@ -384,7 +369,7 @@ export function VendorJoin({
         } else if (data.status === "invalid") {
           setBankStatus({ state: "invalid", message: data.message ?? "Could not resolve that account number." });
         } else {
-          setBankStatus({ state: "note", message: data.message ?? "We'll confirm your account before your first payout." });
+          setBankStatus({ state: "idle" });
         }
       })
       .catch((err: unknown) => {
@@ -483,7 +468,6 @@ export function VendorJoin({
             <VendorShowcase
               businessName={f.businessName}
               city={f.city}
-              sells={f.sells}
               onStart={() => {
                 const el = document.getElementById("j-businessName");
                 el?.scrollIntoView({ behavior: "smooth", block: "center" });

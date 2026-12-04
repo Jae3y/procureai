@@ -617,25 +617,15 @@ main:focus { outline: none; }
 .fee-lines dd { margin: 0; }
 .fee-lines .fee-total dt, .fee-lines .fee-total dd { color: var(--ink); font-weight: 600; }
 
-/* Vendor join swipeable showcase, chips & searchable bank picker */
-.vj-deck { display: grid; gap: 10px; min-width: 0; max-width: 100%; }
-.vj-bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.vj-bar { position: relative; overflow: hidden; height: 4px; border: 0; border-radius: 999px; background: var(--hairline); padding: 0; cursor: pointer; }
-.vj-bar.done { background: var(--green); }
-.vj-bar-fill { position: absolute; inset: 0; background: var(--green); border-radius: 999px; transform-origin: left; animation: vj-story-fill 4.5s linear forwards; }
-.vj-deck.paused .vj-bar-fill { animation-play-state: paused; }
-@keyframes vj-story-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.vj-track { display: grid; grid-auto-flow: column; grid-auto-columns: calc(100% - 22px); gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; scroll-behavior: smooth; padding-bottom: 2px; }
-.vj-track::-webkit-scrollbar { display: none; }
-.vj-track:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 14px; }
-.vj-slide { scroll-snap-align: start; border: 1px solid var(--hairline); border-radius: 14px; background: var(--surface); padding: 16px; display: grid; gap: 10px; align-content: start; }
-.vj-eyebrow { font: 600 11px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--green); }
-.vj-slide-title { margin: 0; font: 600 18px/1.22 var(--font-display); letter-spacing: -0.015em; color: var(--ink); }
-.vj-split-bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; gap: 3px; }
-.vj-split-up { width: 30%; background: var(--green); border-radius: 999px; }
-.vj-split-hold { flex: 1; background: var(--ink); border-radius: 999px; opacity: 0.85; }
-.vj-cta-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--hairline); }
-.vj-jump-btn { border: 0; border-radius: 999px; background: var(--ink); color: var(--paper); padding: 8px 14px; font: 600 13px/1 var(--font-body); cursor: pointer; white-space: nowrap; }
+/* Vendor join endless swipeable stream, chips & searchable bank picker */
+.vj-deck { display: grid; min-width: 0; max-width: 100%; }
+.vj-track-endless { display: flex; gap: 10px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 2px 0; }
+.vj-track-endless::-webkit-scrollbar { display: none; }
+.vj-card-item { flex: 0 0 82%; border: 1px solid var(--hairline); border-radius: 14px; background: var(--surface); padding: 16px; display: grid; gap: 8px; align-content: start; }
+.vj-card-item.accent { border-color: rgba(14, 110, 62, 0.35); }
+.vj-kicker { font: 600 11px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--green); }
+.vj-card-title { margin: 0; font: 600 17px/1.22 var(--font-display); letter-spacing: -0.015em; color: var(--ink); }
+.vj-inline-cta { width: fit-content; border: 0; border-radius: 999px; background: var(--ink); color: var(--paper); padding: 7px 13px; font: 600 12.5px/1 var(--font-body); cursor: pointer; margin-top: 2px; }
 .vj-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .vj-pill { border: 1px solid var(--hairline); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 6px 10px; font: 500 13px/1.1 var(--font-mono); cursor: pointer; }
 .vj-pill.on { border-color: var(--green); background: var(--paper); color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }

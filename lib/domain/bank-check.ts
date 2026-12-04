@@ -46,11 +46,20 @@ export async function resolveVendorBank(bankCode: string, accountNumber: string)
       !/bank code|limit|test/i.test(msg);
     if (isUnknownAccount) return { status: "invalid", message: INVALID_ACCOUNT_MSG };
 
+    if (/test mode|daily limit/i.test(msg)) {
+      log.info({ bankCode }, "signup bank resolve hit test-mode daily limit; deferring to pre-payout check");
+      return {
+        status: "skipped",
+        accountName: null,
+        message: "Your account will be confirmed live before your first payout.",
+      };
+    }
+
     log.warn({ bankCode, kind: err.kind, err: msg }, "signup bank resolve unavailable");
     return {
       status: "unavailable",
       accountName: null,
-      message: "Bank check is temporarily busy — we'll confirm your account before your first payout.",
+      message: "Your account will be confirmed live before your first payout.",
     };
   }
 }
