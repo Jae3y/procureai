@@ -150,7 +150,18 @@ button, input, textarea, select { font-family: inherit; color: inherit; }
 .input:focus-visible { outline: none; border-color: var(--ink); }
 .input[aria-invalid="true"] { border-color: var(--red); }
 textarea.input { height: auto; min-height: 120px; padding: 14px 16px; line-height: 1.45; resize: vertical; }
-select.input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: calc(100% - 20px) 22px, calc(100% - 14px) 22px; background-size: 6px 6px; background-repeat: no-repeat; }
+select.input {
+  -webkit-appearance: none;
+  appearance: none;
+  padding: 0 40px 0 14px;
+  line-height: 1.25;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%2316150F' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 14px center;
+  background-size: 16px 16px;
+  background-repeat: no-repeat;
+}
+select.input::-ms-expand { display: none; }
 .check { display: flex; gap: 12px; align-items: flex-start; font: 400 14px/1.45 var(--font-body); color: var(--muted); min-height: 44px; cursor: pointer; }
 .check input { width: 24px; height: 24px; accent-color: var(--ink); flex-shrink: 0; margin-top: 1px; }
 
@@ -605,3 +616,24 @@ main:focus { outline: none; }
 .fee-lines dt { color: var(--muted); }
 .fee-lines dd { margin: 0; }
 .fee-lines .fee-total dt, .fee-lines .fee-total dd { color: var(--ink); font-weight: 600; }
+
+/* Vendor join interactive showcase & searchable bank picker */
+.vj-showcase { border: 1px solid var(--hairline); border-radius: 14px; background: var(--surface); padding: 14px; display: grid; gap: 12px; }
+.vj-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.vj-tab { border: 1px solid var(--hairline); border-radius: 999px; background: var(--paper); color: var(--muted); padding: 7px 11px; font: 500 13px/1 var(--font-body); cursor: pointer; transition: background 140ms ease, color 140ms ease, border-color 140ms ease; }
+.vj-tab:hover { border-color: var(--ink); color: var(--ink); }
+.vj-tab.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.vj-card { display: grid; gap: 10px; padding-top: 2px; }
+.vj-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.vj-pill { border: 1px solid var(--hairline); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 6px 10px; font: 500 13px/1.1 var(--font-mono); cursor: pointer; }
+.vj-pill.on { border-color: var(--green); background: var(--paper); color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+.vj-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.vj-box { border: 1px solid var(--hairline); border-radius: 10px; padding: 10px 12px; background: var(--paper); display: grid; gap: 4px; }
+.vj-box-label { font: 500 12px/1.2 var(--font-body); color: var(--muted); }
+.vj-box-val { font: 600 18px/1.1 var(--font-mono); color: var(--ink); }
+.vj-box-val.green { color: var(--green); }
+.vj-preview { border: 1px solid var(--hairline); border-radius: 10px; padding: 12px; background: var(--paper); display: grid; gap: 6px; }
+.vj-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.vj-steps li { display: flex; gap: 10px; align-items: flex-start; font: 400 14px/1.4 var(--font-body); color: var(--ink); }
+.vj-step-n { flex: 0 0 22px; height: 22px; border-radius: 999px; background: var(--ink); color: var(--paper); font: 600 12px/22px var(--font-mono); text-align: center; }
+.bank-search { height: 42px; font-size: 15px; }

@@ -126,7 +126,8 @@ export const koraProvider: PaymentProvider = {
 
   async banks() {
     const list = await kora().bankPickerList();
-    return { banks: list.banks.map((b) => ({ name: b.name, code: b.code })), source: list.source };
+    const clean = (s: string) => s.replaceAll("&amp;", "&").replaceAll("&#38;", "&");
+    return { banks: list.banks.map((b) => ({ name: clean(b.name), code: b.code })), source: list.source };
   },
 
   async verifyBusiness(i) {

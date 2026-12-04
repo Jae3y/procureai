@@ -21,6 +21,140 @@ type Fields = {
 
 const EMPTY: Fields = { businessName: "", phone: "", sells: "", city: "", rcNumber: "", ownerName: "", bankCode: "", accountNumber: "", email: "", consent: false, password: "" };
 
+const SHOWCASE_AMOUNTS = [
+  { label: "₦150k", naira: 150_000 },
+  { label: "₦500k", naira: 500_000 },
+  { label: "₦1.5m", naira: 1_500_000 },
+] as const;
+
+const fmtNaira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
+const cleanBankName = (s: string) => s.replaceAll("&amp;", "&").replaceAll("&#38;", "&");
+
+function VendorShowcase({ businessName, city, sells }: { businessName: string; city: string; sells: string }) {
+  const [tab, setTab] = useState<"payout" | "store" | "trust" | "leads">("payout");
+  const [amount, setAmount] = useState<number>(500_000);
+  const [sharePct, setSharePct] = useState<10 | 30>(30);
+
+  const upfront = Math.trunc((amount * sharePct) / 100);
+  const balance = amount - upfront;
+  const previewName = businessName.trim() || "Your Business Name";
+  const previewMeta = [city.trim() || "Lagos", sells.trim() || "T-shirts, printing"].join(" · ");
+
+  return (
+    <div className="vj-showcase" aria-label="Why sellers choose ProcureAI">
+      <div className="vj-tabs" role="tablist" aria-label="Seller benefits">
+        {(
+          [
+            ["payout", "Get paid first"],
+            ["store", "Day-1 trust page"],
+            ["trust", "Win on trust"],
+            ["leads", "Free buyer leads"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={`vj-tab${tab === id ? " on" : ""}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "payout" ? (
+        <div className="vj-card" role="tabpanel">
+          <div className="vj-pills">
+            {SHOWCASE_AMOUNTS.map((a) => (
+              <button
+                key={a.naira}
+                type="button"
+                className={`vj-pill${amount === a.naira ? " on" : ""}`}
+                onClick={() => setAmount(a.naira)}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+          <div className="vj-pills">
+            <button type="button" className={`vj-pill${sharePct === 10 ? " on" : ""}`} onClick={() => setSharePct(10)}>
+              First 3 orders (10%)
+            </button>
+            <button type="button" className={`vj-pill${sharePct === 30 ? " on" : ""}`} onClick={() => setSharePct(30)}>
+              After 3 orders (30%)
+            </button>
+          </div>
+          <div className="vj-split">
+            <div className="vj-box">
+              <span className="vj-box-label">Paid before you start ({sharePct}%)</span>
+              <span className="vj-box-val green">{fmtNaira(upfront)}</span>
+            </div>
+            <div className="vj-box">
+              <span className="vj-box-label">Held until delivery ({100 - sharePct}%)</span>
+              <span className="vj-box-val">{fmtNaira(balance)}</span>
+            </div>
+          </div>
+          <p className="note" style={{ margin: 0, fontSize: 13 }}>
+            Buyer pays before work begins. Founding vendors pay ₦0 seller fee for their first 6 months.
+          </p>
+        </div>
+      ) : null}
+
+      {tab === "store" ? (
+        <div className="vj-card" role="tabpanel">
+          <div className="vj-preview">
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+              <span className="founding-badge">Founding vendor</span>
+              <span className="note" style={{ fontSize: 12, margin: 0 }}>· Verified business</span>
+            </div>
+            <strong style={{ fontSize: 16 }}>{previewName}</strong>
+            <span className="note" style={{ fontSize: 13, margin: 0 }}>{previewMeta}</span>
+          </div>
+          <p className="note" style={{ margin: 0, fontSize: 13 }}>
+            Shareable link &amp; QR code for your Instagram bio and WhatsApp so hesitant buyers pay safely from day one.
+          </p>
+        </div>
+      ) : null}
+
+      {tab === "trust" ? (
+        <div className="vj-card" role="tabpanel">
+          <ul className="vj-steps">
+            <li>
+              <span className="vj-step-n">✓</span>
+              <span>No fake sellers undercutting you — every competitor is verified against CAC or bank ownership.</span>
+            </li>
+            <li>
+              <span className="vj-step-n">✓</span>
+              <span>Repeat buyers &amp; proven sellers win even up to 5% above the cheapest quote. Nobody can pay to rank higher.</span>
+            </li>
+          </ul>
+        </div>
+      ) : null}
+
+      {tab === "leads" ? (
+        <div className="vj-card" role="tabpanel">
+          <ol className="vj-steps">
+            <li>
+              <span className="vj-step-n">1</span>
+              <span>A buyer asks for what you sell — no ad spend or boosting needed.</span>
+            </li>
+            <li>
+              <span className="vj-step-n">2</span>
+              <span>Reply on one link in plain English; we format your quote cleanly.</span>
+            </li>
+            <li>
+              <span className="vj-step-n">3</span>
+              <span>Get your upfront payout straight to your bank account before you start work.</span>
+            </li>
+          </ol>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Vendor registration: once, on a phone. Afterwards buyers' requests that match find them, and quoting is one message. */
 export function VendorJoin({
   banks,
@@ -34,10 +168,13 @@ export function VendorJoin({
   foundingSpotsLeft?: number;
 }) {
   const [f, setF] = useState<Fields>({ ...EMPTY, email: signedInEmail ?? "" });
+  const [bankQuery, setBankQuery] = useState("");
   const send = useAction<Partial<Fields>, { id: string; businessName: string; foundingNumber: number | null }>("/api/vendors/register");
   const [founding, setFounding] = useState<number | null>(null);
   const [done, setDone] = useState<{ id: string; name: string } | null>(null);
   const [showPw, setShowPw] = useState(false);
+  const q = bankQuery.trim().toLowerCase();
+  const filteredBanks = q ? banks.filter((b) => cleanBankName(b.name).toLowerCase().includes(q) || b.code === f.bankCode) : banks;
   const issues = ((send.error?.details as { issues?: Array<{ path: string; message: string }> } | undefined)?.issues ?? []).reduce<Record<string, string>>(
     (acc, i) => ({ ...acc, [i.path]: i.message }),
     {},
@@ -109,20 +246,18 @@ export function VendorJoin({
         >
           <div className="label">For vendors</div>
           <h1>Register once. Get paid before you start.</h1>
-          <p className="note" style={{ margin: "4px 0 8px" }}>
-            Buyers type what they need and ProcureAI sends the request to registered vendors who sell it. You reply in your own words. When a buyer picks you, 30% goes to your
-            business account as soon as their payment is confirmed (10% on your first 3 orders), and the rest is held for you until delivery. Every finished order builds a record of
-            deliveries and payments that you can show to other buyers, and buyers who ordered from you before ask you first. You also get a shareable public page and QR code for
-            your Instagram bio and WhatsApp so hesitant buyers can pay you safely from day one. Registering is free.
+          <p className="note" style={{ margin: "2px 0 0" }}>
+            Free to join. Verified buyers, staged payouts, and your own trust page from day one.
           </p>
           {foundingSpotsLeft > 0 ? (
-            <div className="callout-codes" role="note" style={{ margin: "4px 0 8px" }}>
+            <div className="callout-codes" role="note" style={{ padding: "12px 14px" }}>
               <span className="founding-badge">Founding vendor · {foundingSpotsLeft} of 100 spots left</span>
-              <p className="note" style={{ margin: "10px 0 0", fontSize: 14 }}>
-                Register now to lock in a permanent Founding Vendor badge and <strong>0% seller fees for your first 6 months</strong> once fees begin.
+              <p className="note" style={{ margin: "8px 0 0", fontSize: 13 }}>
+                Permanent badge · <strong>0% seller fees for your first 6 months</strong> once fees start.
               </p>
             </div>
           ) : null}
+          <VendorShowcase businessName={f.businessName} city={f.city} sells={f.sells} />
           {field("businessName", "Business name", { autoComplete: "organization" })}
           {field("phone", "Phone (where buyers' requests reach you)", { type: "tel", inputMode: "tel", autoComplete: "tel", placeholder: "0803 412 7781" })}
           {field("sells", "What you sell", { placeholder: "e.g. T-shirts, printing, branded merch" })}
@@ -136,11 +271,21 @@ export function VendorJoin({
           </p>
           <div className="field">
             <label htmlFor="j-bankCode">Bank</label>
+            {banks.length > 10 ? (
+              <input
+                type="search"
+                className="input bank-search"
+                aria-label="Search bank"
+                placeholder="Search bank (e.g. GTBank, OPay, Access, Kuda)…"
+                value={bankQuery}
+                onChange={(e) => setBankQuery(e.target.value)}
+              />
+            ) : null}
             <select id="j-bankCode" className="input" value={f.bankCode} onChange={set("bankCode")} aria-invalid={Boolean(issues.bankCode)} disabled={banks.length === 0}>
-              <option value="">{banks.length ? "Choose your bank" : "Bank list unavailable"}</option>
-              {banks.map((b) => (
+              <option value="">{banks.length ? (q && filteredBanks.length === 0 ? "No bank matches that search" : "Choose your bank") : "Bank list unavailable"}</option>
+              {filteredBanks.map((b) => (
                 <option key={b.code} value={b.code}>
-                  {b.name}
+                  {cleanBankName(b.name)}
                 </option>
               ))}
             </select>
