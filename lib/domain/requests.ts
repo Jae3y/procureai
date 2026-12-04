@@ -110,7 +110,11 @@ export async function inviteVendors(requestId: string, opts: { pinnedContactId?:
   const claimed = await db().request.updateMany({ where: { id: requestId, status: "DRAFT" }, data: { status: "COLLECTING" } });
   if (claimed.count === 0) throw already();
   await seedDemoDirectory();
-  const directory = await db().vendorContact.findMany({ where: directoryFilter(request.isDemo), orderBy: { createdAt: "asc" }, include: { account: { select: { id: true } } } });
+  const directory = await db().vendorContact.findMany({
+    where: directoryFilter(request.isDemo),
+    orderBy: { createdAt: "asc" },
+    include: { account: { select: { id: true } }, listings: { where: { status: "ACTIVE" }, select: { title: true, category: true } } },
+  });
   const pinned = opts.pinnedContactId ? directory.find((c) => c.id === opts.pinnedContactId) : undefined;
   if (opts.pinnedContactId && !pinned) throw new DomainError("seller_unavailable", "This seller isn't taking requests right now.", 409);
   // Sellers who already delivered to this buyer are asked first (after a pinned seller), so a reorder goes to who earned it.

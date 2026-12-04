@@ -1,10 +1,10 @@
 /**
  * THE MATCHING RULE — whether a vendor's payout account belongs to the registered business or to
- * one of its directors/shareholders. This decides who may be paid.
+ * one of its directors, proprietors, partners, or shareholders. This decides who may be paid.
  *
  * VERIFIED requires company_status ACTIVE and the resolved account name matching EITHER
- *   COMPANY  — the registered company name, or
- *   DIRECTOR — a key person whose designation is DIRECTOR or SHAREHOLDER (and who is not resigned).
+ *   COMPANY  — the registered company/business name, or
+ *   DIRECTOR — a key person whose designation is DIRECTOR, PROPRIETOR, PARTNER, or SHAREHOLDER (and who is not resigned).
  *
  * Normalisation: uppercase → strip punctuation, collapse whitespace → drop legal suffixes →
  * tokenise. Matching is order-insensitive token containment, and matchScore is |A∩B| / |A∪B|.
@@ -85,11 +85,22 @@ export function companyMatches(accountTokens: readonly string[], companyTokens: 
   );
 }
 
-function isEligiblePerson(p: KeyPerson): "DIRECTOR" | "SHAREHOLDER" | null {
+type EligibleRole = "DIRECTOR" | "PROPRIETOR" | "PARTNER" | "SHAREHOLDER";
+
+const ROLE_PRIORITY: Record<EligibleRole, number> = {
+  DIRECTOR: 0,
+  PROPRIETOR: 1,
+  PARTNER: 2,
+  SHAREHOLDER: 3,
+};
+
+function isEligiblePerson(p: KeyPerson): EligibleRole | null {
   const status = (p.status ?? "").toUpperCase();
   if (status && status !== "ACTIVE") return null;
   const d = (p.designation ?? "").toUpperCase();
   if (/\bDIRECTOR\b/.test(d)) return "DIRECTOR";
+  if (/\bPROPRIETOR\b/.test(d)) return "PROPRIETOR";
+  if (/\bPARTNER\b/.test(d)) return "PARTNER";
   if (/\bSHAREHOLDER\b/.test(d)) return "SHAREHOLDER";
   return null;
 }
@@ -124,7 +135,7 @@ export function matchVendor(cac: CacOutcome, accountName: string | null): MatchR
     };
   }
 
-  type Candidate = { name: string; role: "DIRECTOR" | "SHAREHOLDER"; score: number };
+  type Candidate = { name: string; role: EligibleRole; score: number };
   const candidates: Candidate[] = [];
   for (const person of cac.keyPersonnel) {
     const role = isEligiblePerson(person);
@@ -132,7 +143,7 @@ export function matchVendor(cac: CacOutcome, accountName: string | null): MatchR
     const tokens = normalizeName(person.name);
     if (personMatches(account, tokens)) candidates.push({ name: person.name.trim(), role, score: overlapBp(account, tokens) });
   }
-  candidates.sort((a, b) => b.score - a.score || (a.role === b.role ? 0 : a.role === "DIRECTOR" ? -1 : 1));
+  candidates.sort((a, b) => b.score - a.score || ROLE_PRIORITY[a.role] - ROLE_PRIORITY[b.role]);
   const best = candidates[0];
   if (best) {
     return {
@@ -149,7 +160,7 @@ export function matchVendor(cac: CacOutcome, accountName: string | null): MatchR
     ...cac.keyPersonnel.filter((p) => isEligiblePerson(p)).map((p) => overlapBp(account, normalizeName(p.name))),
   );
   return fail(
-    `Payout account is in the name of ${accountName.trim().toUpperCase()}, which is not ${cac.registeredName.trim()} or any of its directors or shareholders.`,
+    `Payout account is in the name of ${accountName.trim().toUpperCase()}, which is not ${cac.registeredName.trim()} or any of its directors, proprietors, partners, or shareholders.`,
     bestScore,
   );
 }

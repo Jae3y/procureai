@@ -492,9 +492,9 @@ export function VendorProfileForm({
         }}
       >
         <Field id="vp-name" label="Business name" value={f.businessName} onChange={set("businessName")} error={issueFor(send.error, "businessName")} />
-        <Field id="vp-sells" label="What you sell" value={f.sells} onChange={set("sells")} error={issueFor(send.error, "sells")} />
+        <Field id="vp-sells" label="What you sell" maxLength={400} value={f.sells} onChange={set("sells")} error={issueFor(send.error, "sells")} />
         <Field id="vp-city" label="City" value={f.city} onChange={set("city")} error={issueFor(send.error, "city")} />
-        <Field id="vp-rc" label="CAC registration number (optional)" value={f.rcNumber} onChange={set("rcNumber")} error={issueFor(send.error, "rcNumber")} />
+        <Field id="vp-rc" label="CAC registration number (RC or BN, optional)" placeholder="RC1482093 or BN9976366" value={f.rcNumber} onChange={set("rcNumber")} error={issueFor(send.error, "rcNumber")} />
         <Field id="vp-owner" label="Full name on your bank account (needed if you have no CAC number)" value={f.ownerName} onChange={set("ownerName")} error={issueFor(send.error, "ownerName")} />
         {f.rcNumber.trim() ? null : <p className="note" style={{ margin: 0, fontSize: 14 }}>No CAC number? You can sell on ProcureAI anyway. We confirm with the bank that your payout account is in your name. Adding a CAC number later lets buyers see you as a registered business.</p>}
         <div className="field">
@@ -502,7 +502,7 @@ export function VendorProfileForm({
           <select id="vp-bank" className="input" value={f.bankCode} onChange={set("bankCode")} disabled={banks.length === 0}>
             <option value="">{banks.length ? "Choose your bank" : "Bank list unavailable"}</option>
             {banks.map((b) => (
-              <option key={b.code} value={b.code}>{b.name}</option>
+              <option key={b.code} value={b.code}>{b.name.replaceAll("&amp;", "&").replaceAll("&#38;", "&")}</option>
             ))}
           </select>
           {banksError ? <span className="form-error">{banksError}</span> : null}

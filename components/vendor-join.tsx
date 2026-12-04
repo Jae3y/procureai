@@ -30,6 +30,33 @@ const SHOWCASE_AMOUNTS = [
 const fmtNaira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 const cleanBankName = (s: string) => s.replaceAll("&amp;", "&").replaceAll("&#38;", "&");
 
+const SHOP_PRESETS = [
+  "Provisions & groceries",
+  "Fashion & clothes",
+  "Perfumes & beauty",
+  "Phones & accessories",
+  "Electronics & solar",
+  "Home & kitchen",
+  "Printing & branding",
+  "Building materials",
+  "General / multi-item shop",
+] as const;
+
+function splitTags(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+function togglePreset(raw: string, preset: string): string {
+  const parts = splitTags(raw);
+  const exists = parts.some((p) => p.toLowerCase() === preset.toLowerCase());
+  const next = exists ? parts.filter((p) => p.toLowerCase() !== preset.toLowerCase()) : [...parts, preset];
+  const joined = next.join(", ");
+  return joined.length <= 400 ? joined : raw;
+}
+
 function VendorShowcase({ businessName, city, sells }: { businessName: string; city: string; sells: string }) {
   const [tab, setTab] = useState<"payout" | "store" | "trust" | "leads">("payout");
   const [amount, setAmount] = useState<number>(500_000);
@@ -275,6 +302,8 @@ export function VendorJoin({
     (acc, i) => ({ ...acc, [i.path]: i.message }),
     {},
   );
+  const activeTags = new Set(splitTags(f.sells).map((t) => t.toLowerCase()));
+  const hasRc = f.rcNumber.trim().length > 0;
   const set = (k: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setF((s) => ({ ...s, [k]: k === "consent" ? (e.target as HTMLInputElement).checked : e.target.value }));
   const field = (k: keyof Fields, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
@@ -356,15 +385,70 @@ export function VendorJoin({
           <VendorShowcase businessName={f.businessName} city={f.city} sells={f.sells} />
           {field("businessName", "Business name", { autoComplete: "organization" })}
           {field("phone", "Phone (where buyers' requests reach you)", { type: "tel", inputMode: "tel", autoComplete: "tel", placeholder: "0803 412 7781" })}
-          {field("sells", "What you sell", { placeholder: "e.g. T-shirts, printing, branded merch" })}
+          <div className="field">
+            <label htmlFor="j-sells">What you sell</label>
+            <input
+              id="j-sells"
+              className="input"
+              value={f.sells}
+              onChange={set("sells")}
+              aria-invalid={Boolean(issues.sells)}
+              maxLength={400}
+              placeholder="e.g. Provisions & groceries, perfumes, sneakers, Indomie"
+            />
+            {issues.sells ? <span className="form-error" style={{ marginTop: 0 }}>{issues.sells}</span> : null}
+            <p className="note" style={{ margin: "2px 0 0", fontSize: 13 }}>
+              Focused shop or multi-item provisions store? Tap all that fit, then add specific brands or items.
+            </p>
+            <div className="vj-pills" role="group" aria-label="Shop type quick tags">
+              {SHOP_PRESETS.map((preset) => {
+                const on = activeTags.has(preset.toLowerCase());
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={on}
+                    className={`vj-pill${on ? " on" : ""}`}
+                    onClick={() => setF((s) => ({ ...s, sells: togglePreset(s.sells, preset) }))}
+                  >
+                    {on ? `✓ ${preset}` : `+ ${preset}`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           {field("city", "City", { autoComplete: "address-level2", placeholder: "Owerri" })}
-          {field("rcNumber", "CAC registration number (optional)", { placeholder: "RC1482093", autoCapitalize: "characters" })}
-          {field("ownerName", f.rcNumber.trim() ? "Full name on your bank account (optional)" : "Full name on your bank account", { autoComplete: "name", placeholder: "e.g. Ngozi Okafor" })}
-          <p className="note" style={{ margin: 0, fontSize: 14 }}>
-            {f.rcNumber.trim()
-              ? "Registered businesses are shown to buyers first."
-              : "No CAC number? You can still sell on ProcureAI. We confirm with the bank that your payout account is in your name, and you're paid the same way as everyone: a first payment when the buyer's payment is confirmed and the rest on delivery. You can add a CAC number later."}
-          </p>
+          {field("rcNumber", "CAC registration number (RC or BN, optional)", { placeholder: "RC1482093 or BN9976366", autoCapitalize: "characters" })}
+          {field("ownerName", hasRc ? "Full name on your bank account (optional)" : "Full name on your bank account", { autoComplete: "name", placeholder: "e.g. Ngozi Okafor" })}
+          <div className="vj-trust" aria-label="How verification works">
+            <div className="vj-trust-head">
+              <strong>How verification works</strong>
+              <span className="note" style={{ margin: 0, fontSize: 12 }}>Checked live before any buyer pays</span>
+            </div>
+            <ul className="vj-trust-list">
+              <li className={hasRc ? "" : "active"}>
+                <span className="vj-step-n">1</span>
+                <div>
+                  <strong>Bank verified (no CAC)</strong>
+                  <span>Confirmed live with your bank against your name · orders up to ₦500,000.</span>
+                </div>
+              </li>
+              <li className={hasRc ? "active" : ""}>
+                <span className="vj-step-n">2</span>
+                <div>
+                  <strong>CAC verified (RC, BN, LP, LLP)</strong>
+                  <span>Checked live with CAC (Active company, director, proprietor, partner, or shareholder match) · full limits &amp; shown first.</span>
+                </div>
+              </li>
+              <li>
+                <span className="vj-step-n">3</span>
+                <div>
+                  <strong>Proven seller (3+ completed orders)</strong>
+                  <span>Unlocks 30% upfront payout (up from 10%) and a 5% reliability ranking edge.</span>
+                </div>
+              </li>
+            </ul>
+          </div>
           <div className="field">
             <label htmlFor="j-bankCode">Bank</label>
             <BankPicker banks={banks} value={f.bankCode} onChange={(bankCode) => setF((s) => ({ ...s, bankCode }))} invalid={Boolean(issues.bankCode)} />

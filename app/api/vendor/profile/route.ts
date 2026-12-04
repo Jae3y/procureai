@@ -10,13 +10,13 @@ export const dynamic = "force-dynamic";
 
 const Body = z.object({
   businessName: z.string().trim().min(2, "Enter your business name").max(120),
-  sells: z.string().trim().min(3, "Say what you sell").max(200),
+  sells: z.string().trim().min(3, "Say what you sell").max(400),
   city: z.string().trim().min(2, "Enter your city").max(60),
   rcNumber: optionalRcNumber,
   ownerName: ownerNameField,
   bankCode: z.string().trim().regex(/^\d{3,6}$/, "Choose your bank"),
   accountNumber: z.string().trim().regex(/^\d{10}$/, "Account numbers are 10 digits"),
-  email: z.email("Enter a business email").max(120),
+  email: z.string().trim().max(120).pipe(z.email("Enter a business email")),
   password: z.string().min(1, "Enter your password to confirm").max(200),
   /** Authenticator code: required only when the payout bank account changes. */
   code: z.string().trim().max(20).optional(),

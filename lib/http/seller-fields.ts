@@ -7,7 +7,7 @@ export const optionalRcNumber = z
   .string()
   .trim()
   .max(20)
-  .refine((s) => s === "" || RC_PATTERN.test(s), "Use your CAC registration number, e.g. RC1482093, or leave it empty")
+  .refine((s) => s === "" || RC_PATTERN.test(s), "Use your CAC registration number, e.g. RC1482093 or BN9976366, or leave it empty")
   .optional();
 
 export const ownerNameField = z.string().trim().max(120).optional();

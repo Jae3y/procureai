@@ -45,7 +45,7 @@ describe("matching rule — required cases (§7A)", () => {
     expect(r.verdict).toBe("FAILED");
     expect(r.matchMethod).toBe("NONE");
     expect(r.failureReason).toBe(
-      "Payout account is in the name of CHIDERA OKEKE, which is not John Doe Inc or any of its directors or shareholders.",
+      "Payout account is in the name of CHIDERA OKEKE, which is not John Doe Inc or any of its directors, proprietors, partners, or shareholders.",
     );
   });
 
@@ -96,6 +96,38 @@ describe("matching rule — edges", () => {
       keyPersonnel: [{ name: "Chinedu Okafor", designation: "MANAGING DIRECTOR" }],
     };
     expect(matchVendor(md, "OKAFOR CHINEDU EMEKA").matchMethod).toBe("DIRECTOR");
+  });
+
+  it("verifies active CAC Business Names (BN) and Partnerships via PROPRIETOR and PARTNER", () => {
+    const bn: CacOutcome = {
+      found: true,
+      registeredName: "Procure-AI Technologies",
+      companyStatus: "ACTIVE",
+      keyPersonnel: [{ name: "Jackson Sixtus Abetianbe", designation: "PROPRIETOR", status: "ACTIVE" }],
+    };
+    const bnRes = matchVendor(bn, "ABETIANBE JACKSON SIXTUS");
+    expect(bnRes.verdict).toBe("VERIFIED");
+    expect(bnRes.matchMethod).toBe("DIRECTOR");
+    expect(bnRes.matchedPerson).toBe("Jackson Sixtus Abetianbe (proprietor)");
+
+    const lp: CacOutcome = {
+      found: true,
+      registeredName: "Okafor & Bello Advisory",
+      companyStatus: "ACTIVE",
+      keyPersonnel: [{ name: "Ngozi Okafor", designation: "MANAGING PARTNER", status: "ACTIVE" }],
+    };
+    const lpRes = matchVendor(lp, "NGOZI CHIDINMA OKAFOR");
+    expect(lpRes.verdict).toBe("VERIFIED");
+    expect(lpRes.matchMethod).toBe("DIRECTOR");
+    expect(lpRes.matchedPerson).toBe("Ngozi Okafor (partner)");
+
+    const resignedProp: CacOutcome = {
+      found: true,
+      registeredName: "Old Ventures",
+      companyStatus: "ACTIVE",
+      keyPersonnel: [{ name: "Tunde Ade", designation: "PROPRIETOR", status: "RESIGNED" }],
+    };
+    expect(matchVendor(resignedProp, "TUNDE ADE").verdict).toBe("FAILED");
   });
 
   it("never verifies on a single shared token", () => {

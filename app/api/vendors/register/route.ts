@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 const Body = z.object({
   businessName: z.string().trim().min(2, "Enter your business name").max(120),
   phone: z.string().trim().min(7, "Enter your phone number").max(20),
-  sells: z.string().trim().min(3, "Say what you sell, e.g. T-shirts, printing").max(200),
+  sells: z.string().trim().min(3, "Say what you sell, e.g. T-shirts, printing").max(400),
   city: z.string().trim().min(2, "Enter your city").max(60),
   rcNumber: optionalRcNumber,
   ownerName: ownerNameField,

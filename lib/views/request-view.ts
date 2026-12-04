@@ -116,7 +116,12 @@ function flagNote(flags: unknown): string {
 function ownerLine(method: string | null, person: string | null): string | null {
   if (method === "ACCOUNT_OWNER") return "The bank confirmed the payout account is in the seller's own name.";
   if (method === "COMPANY") return "Payout account is in the company's own name.";
-  if (method === "DIRECTOR") return person?.includes("shareholder") ? "Payout account belongs to a registered shareholder." : "Payout account belongs to a registered director.";
+  if (method === "DIRECTOR") {
+    if (person?.includes("proprietor")) return "Payout account belongs to a registered proprietor.";
+    if (person?.includes("partner")) return "Payout account belongs to a registered partner.";
+    if (person?.includes("shareholder")) return "Payout account belongs to a registered shareholder.";
+    return "Payout account belongs to a registered director.";
+  }
   return null;
 }
 
@@ -135,7 +140,10 @@ export async function buildRequestView(requestId: string, opts: { includeInvites
   });
   if (!request) throw new NotFoundError("Request");
   const [directory, events, latest] = await Promise.all([
-    db().vendorContact.findMany({ where: directoryFilter(request.isDemo), select: { id: true, category: true, createdAt: true } }),
+    db().vendorContact.findMany({
+      where: directoryFilter(request.isDemo),
+      select: { id: true, category: true, createdAt: true, listings: { where: { status: "ACTIVE" }, select: { title: true, category: true } } },
+    }),
     db().requestEvent.findMany({ where: { requestId }, orderBy: { id: "asc" } }),
     latestVerifications(request.vendors.map((v) => v.id)),
   ]);
