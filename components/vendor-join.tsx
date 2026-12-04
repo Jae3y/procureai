@@ -57,128 +57,208 @@ function togglePreset(raw: string, preset: string): string {
   return joined.length <= 400 ? joined : raw;
 }
 
-function VendorShowcase({ businessName, city, sells }: { businessName: string; city: string; sells: string }) {
-  const [tab, setTab] = useState<"payout" | "store" | "trust" | "leads">("payout");
+function VendorShowcase({
+  businessName,
+  city,
+  sells,
+  onStart,
+}: {
+  businessName: string;
+  city: string;
+  sells: string;
+  onStart: () => void;
+}) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
   const [amount, setAmount] = useState<number>(500_000);
-  const [sharePct, setSharePct] = useState<10 | 30>(30);
 
-  const upfront = Math.trunc((amount * sharePct) / 100);
+  const upfront = Math.trunc((amount * 30) / 100);
   const balance = amount - upfront;
   const previewName = businessName.trim() || "Your Business Name";
-  const previewMeta = [city.trim() || "Lagos", sells.trim() || "T-shirts, printing"].join(" · ");
+  const previewMeta = [city.trim() || "Lagos", sells.trim() || "Provisions & groceries, perfumes"].join(" · ");
+
+  const goTo = (idx: number) => {
+    const clamped = Math.max(0, Math.min(3, idx));
+    setActive(clamped);
+    const track = trackRef.current;
+    const card = track?.children[clamped] as HTMLElement | undefined;
+    if (track && card) track.scrollTo({ left: card.offsetLeft, behavior: "smooth" });
+  };
+
+  const handleScroll = () => {
+    const track = trackRef.current;
+    if (!track) return;
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < track.children.length; i++) {
+      const card = track.children[i] as HTMLElement;
+      const dist = Math.abs(card.offsetLeft - track.scrollLeft);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    if (best !== active) setActive(best);
+  };
 
   return (
-    <div className="vj-showcase" aria-label="Why sellers choose ProcureAI">
-      <div className="vj-tabs" role="tablist" aria-label="Seller benefits">
-        {(
-          [
-            ["payout", "Get paid first"],
-            ["store", "Day-1 trust page"],
-            ["trust", "Win on trust"],
-            ["leads", "Free buyer leads"],
-          ] as const
-        ).map(([id, label]) => (
+    <section
+      className="vj-deck"
+      aria-roledescription="carousel"
+      aria-label="Why sellers join ProcureAI"
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          goTo(active + 1);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          goTo(active - 1);
+        }
+      }}
+    >
+      <div className="vj-bars" role="tablist" aria-label="Slide progress">
+        {[0, 1, 2, 3].map((i) => (
           <button
-            key={id}
+            key={i}
             type="button"
             role="tab"
-            aria-selected={tab === id}
-            className={`vj-tab${tab === id ? " on" : ""}`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
+            aria-selected={active === i}
+            aria-label={`Slide ${i + 1} of 4`}
+            className={`vj-bar${i === active ? " on" : i < active ? " done" : ""}`}
+            onClick={() => goTo(i)}
+          />
         ))}
       </div>
 
-      {tab === "payout" ? (
-        <div className="vj-card" role="tabpanel">
-          <div className="vj-pills">
+      <div className="vj-deck-meta">
+        <span className="vj-deck-hint">{active + 1} / 4 · {active < 3 ? "Swipe →" : "Ready to join"}</span>
+        <div className="vj-nav">
+          <button
+            type="button"
+            className="vj-nav-btn"
+            aria-label="Previous slide"
+            disabled={active === 0}
+            onClick={() => goTo(active - 1)}
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            className="vj-nav-btn"
+            aria-label="Next slide"
+            disabled={active === 3}
+            onClick={() => goTo(active + 1)}
+          >
+            ›
+          </button>
+        </div>
+      </div>
+
+      <div ref={trackRef} className="vj-track" onScroll={handleScroll} tabIndex={0}>
+        <article className="vj-slide" aria-label="01 Get paid first">
+          <span className="vj-eyebrow">01 · Get paid first</span>
+          <h2 className="vj-slide-title">Stop delivering on trust and chasing your balance.</h2>
+          <div className="vj-seg" role="group" aria-label="Example order amount">
             {SHOWCASE_AMOUNTS.map((a) => (
               <button
                 key={a.naira}
                 type="button"
-                className={`vj-pill${amount === a.naira ? " on" : ""}`}
+                aria-pressed={amount === a.naira}
+                className={`vj-seg-btn${amount === a.naira ? " on" : ""}`}
                 onClick={() => setAmount(a.naira)}
               >
                 {a.label}
               </button>
             ))}
           </div>
-          <div className="vj-pills">
-            <button type="button" className={`vj-pill${sharePct === 10 ? " on" : ""}`} onClick={() => setSharePct(10)}>
-              First 3 orders (10%)
-            </button>
-            <button type="button" className={`vj-pill${sharePct === 30 ? " on" : ""}`} onClick={() => setSharePct(30)}>
-              After 3 orders (30%)
-            </button>
+          <div className="vj-split-bar" aria-hidden="true">
+            <span className="vj-split-up" />
+            <span className="vj-split-hold" />
           </div>
           <div className="vj-split">
             <div className="vj-box">
-              <span className="vj-box-label">Paid before you start ({sharePct}%)</span>
+              <span className="vj-box-label">Paid before you start (30%)</span>
               <span className="vj-box-val green">{fmtNaira(upfront)}</span>
             </div>
             <div className="vj-box">
-              <span className="vj-box-label">Held until delivery ({100 - sharePct}%)</span>
+              <span className="vj-box-label">Held until delivery (70%)</span>
               <span className="vj-box-val">{fmtNaira(balance)}</span>
             </div>
           </div>
           <p className="note" style={{ margin: 0, fontSize: 13 }}>
-            Buyer pays before work begins. Founding vendors pay ₦0 seller fee for their first 6 months.
+            Buyer pays before work begins. First 3 orders start at 10% upfront while your record builds.
           </p>
-        </div>
-      ) : null}
+        </article>
 
-      {tab === "store" ? (
-        <div className="vj-card" role="tabpanel">
+        <article className="vj-slide" aria-label="02 Day-1 trust page">
+          <span className="vj-eyebrow">02 · Day-1 trust page</span>
+          <h2 className="vj-slide-title">Turn hesitant WhatsApp &amp; IG buyers into paid orders.</h2>
           <div className="vj-preview">
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-              <span className="founding-badge">Founding vendor</span>
-              <span className="note" style={{ fontSize: 12, margin: 0 }}>· Verified business</span>
+            <div style={{ display: "flex", gap: 10, justifyContent: "space-between", alignItems: "flex-start" }}>
+              <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  <span className="founding-badge">Founding vendor</span>
+                  <span className="note" style={{ fontSize: 12, margin: 0, color: "var(--green)", fontWeight: 600 }}>✓ Verified business</span>
+                </div>
+                <strong style={{ fontSize: 16, overflowWrap: "anywhere" }}>{previewName}</strong>
+                <span className="note" style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>{previewMeta}</span>
+              </div>
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ flexShrink: 0, color: "var(--ink)" }}>
+                <rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.7" />
+                <rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.7" />
+                <rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.7" />
+                <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h3v1h-3zM19 14h2v2h-2z" fill="currentColor" />
+              </svg>
             </div>
-            <strong style={{ fontSize: 16 }}>{previewName}</strong>
-            <span className="note" style={{ fontSize: 13, margin: 0 }}>{previewMeta}</span>
+            <span className="note" style={{ fontSize: 12, margin: 0 }}>Buyer&apos;s money held safely until delivery</span>
           </div>
           <p className="note" style={{ margin: 0, fontSize: 13 }}>
-            Shareable link &amp; QR code for your Instagram bio and WhatsApp so hesitant buyers pay safely from day one.
+            Get your public link and QR code for Instagram &amp; WhatsApp the minute you register.
           </p>
-        </div>
-      ) : null}
+        </article>
 
-      {tab === "trust" ? (
-        <div className="vj-card" role="tabpanel">
+        <article className="vj-slide" aria-label="03 Free buyer leads">
+          <span className="vj-eyebrow">03 · Free buyer leads</span>
+          <h2 className="vj-slide-title">Zero ad spend. Only hear when a buyer is ready.</h2>
+          <div className="vj-chat">
+            <div className="vj-bubble buyer">
+              <span className="vj-bubble-kicker">Buyer request</span>
+              <span>&ldquo;Need 5 cartons of Indomie &amp; Peak milk in Owerri by Friday&rdquo;</span>
+            </div>
+            <div className="vj-bubble seller">
+              <span className="vj-bubble-kicker">Your reply · ₦0 ads</span>
+              <span>Reply in plain English on one link — no store setup needed</span>
+            </div>
+          </div>
+          <p className="note" style={{ margin: 0, fontSize: 13 }}>
+            Built for focused shops (perfumes, fashion, printing) and multi-item provisions stores.
+          </p>
+        </article>
+
+        <article className="vj-slide" aria-label="04 Fair ranking and founding perk">
+          <span className="vj-eyebrow">04 · Fair ranking &amp; founding perk</span>
+          <h2 className="vj-slide-title">Compete with real businesses, never fake prices.</h2>
           <ul className="vj-steps">
             <li>
               <span className="vj-step-n">✓</span>
-              <span>No fake sellers undercutting you — every competitor is verified against CAC or bank ownership.</span>
+              <span>Verified-only competition — every seller is live-checked with their bank or CAC.</span>
             </li>
             <li>
               <span className="vj-step-n">✓</span>
-              <span>Repeat buyers &amp; proven sellers win even up to 5% above the cheapest quote. Nobody can pay to rank higher.</span>
+              <span>Repeat buyers ask you first, and proven sellers win up to 5% above the cheapest quote.</span>
             </li>
           </ul>
-        </div>
-      ) : null}
-
-      {tab === "leads" ? (
-        <div className="vj-card" role="tabpanel">
-          <ol className="vj-steps">
-            <li>
-              <span className="vj-step-n">1</span>
-              <span>A buyer asks for what you sell — no ad spend or boosting needed.</span>
-            </li>
-            <li>
-              <span className="vj-step-n">2</span>
-              <span>Reply on one link in plain English; we format your quote cleanly.</span>
-            </li>
-            <li>
-              <span className="vj-step-n">3</span>
-              <span>Get your upfront payout straight to your bank account before you start work.</span>
-            </li>
-          </ol>
-        </div>
-      ) : null}
-    </div>
+          <div className="vj-cta-row">
+            <span className="note" style={{ margin: 0, fontSize: 13 }}>
+              Founding vendors pay <strong>₦0 seller fee</strong> for their first 6 months.
+            </span>
+            <button type="button" className="vj-jump-btn" onClick={onStart}>
+              Start registering ↓
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
   );
 }
 
@@ -382,7 +462,16 @@ export function VendorJoin({
               </p>
             </div>
           ) : null}
-          <VendorShowcase businessName={f.businessName} city={f.city} sells={f.sells} />
+          <VendorShowcase
+            businessName={f.businessName}
+            city={f.city}
+            sells={f.sells}
+            onStart={() => {
+              const el = document.getElementById("j-businessName");
+              el?.scrollIntoView({ behavior: "smooth", block: "center" });
+              el?.focus({ preventScroll: true });
+            }}
+          />
           {field("businessName", "Business name", { autoComplete: "organization" })}
           {field("phone", "Phone (where buyers' requests reach you)", { type: "tel", inputMode: "tel", autoComplete: "tel", placeholder: "0803 412 7781" })}
           <div className="field">
