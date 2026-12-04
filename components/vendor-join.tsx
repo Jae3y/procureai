@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAction } from "./hooks";
 import { fireSignUpEvent } from "./sign-up-event";
 import { Spinner } from "./ui";
@@ -155,6 +155,105 @@ function VendorShowcase({ businessName, city, sells }: { businessName: string; c
   );
 }
 
+/** Custom searchable bank picker — avoids Chromium/webview native <select> double-arrow glitches and makes 250+ banks fast to pick. */
+function BankPicker({
+  banks,
+  value,
+  onChange,
+  invalid,
+}: {
+  banks: Array<{ name: string; code: string }>;
+  value: string;
+  onChange: (code: string) => void;
+  invalid: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    searchRef.current?.focus();
+    const onPointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const selected = banks.find((b) => b.code === value);
+  const q = query.trim().toLowerCase();
+  const matches = q ? banks.filter((b) => cleanBankName(b.name).toLowerCase().includes(q)) : banks;
+  const label = banks.length === 0 ? "Bank list unavailable" : selected ? cleanBankName(selected.name) : "Choose your bank";
+
+  return (
+    <div ref={rootRef} className="bank-picker">
+      <button
+        id="j-bankCode"
+        type="button"
+        className="input bank-trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-invalid={invalid}
+        disabled={banks.length === 0}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className={`bank-trigger-label${selected ? "" : " placeholder"}`}>{label}</span>
+        <svg className={`bank-chevron${open ? " open" : ""}`} width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open ? (
+        <div className="bank-menu">
+          <input
+            ref={searchRef}
+            type="search"
+            className="input bank-search"
+            aria-label="Search bank"
+            placeholder="Search bank (e.g. GTBank, OPay, Access, Kuda)…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <ul role="listbox" aria-label="Banks" className="bank-list">
+            {matches.length === 0 ? (
+              <li className="note" style={{ padding: "10px 12px", fontSize: 14, margin: 0 }}>
+                No bank matches that search.
+              </li>
+            ) : (
+              matches.map((b) => {
+                const on = b.code === value;
+                return (
+                  <li key={b.code} role="option" aria-selected={on}>
+                    <button
+                      type="button"
+                      className={`bank-opt${on ? " on" : ""}`}
+                      onClick={() => {
+                        onChange(b.code);
+                        setQuery("");
+                        setOpen(false);
+                      }}
+                    >
+                      {cleanBankName(b.name)}
+                    </button>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Vendor registration: once, on a phone. Afterwards buyers' requests that match find them, and quoting is one message. */
 export function VendorJoin({
   banks,
@@ -168,13 +267,10 @@ export function VendorJoin({
   foundingSpotsLeft?: number;
 }) {
   const [f, setF] = useState<Fields>({ ...EMPTY, email: signedInEmail ?? "" });
-  const [bankQuery, setBankQuery] = useState("");
   const send = useAction<Partial<Fields>, { id: string; businessName: string; foundingNumber: number | null }>("/api/vendors/register");
   const [founding, setFounding] = useState<number | null>(null);
   const [done, setDone] = useState<{ id: string; name: string } | null>(null);
   const [showPw, setShowPw] = useState(false);
-  const q = bankQuery.trim().toLowerCase();
-  const filteredBanks = q ? banks.filter((b) => cleanBankName(b.name).toLowerCase().includes(q) || b.code === f.bankCode) : banks;
   const issues = ((send.error?.details as { issues?: Array<{ path: string; message: string }> } | undefined)?.issues ?? []).reduce<Record<string, string>>(
     (acc, i) => ({ ...acc, [i.path]: i.message }),
     {},
@@ -271,24 +367,7 @@ export function VendorJoin({
           </p>
           <div className="field">
             <label htmlFor="j-bankCode">Bank</label>
-            {banks.length > 10 ? (
-              <input
-                type="search"
-                className="input bank-search"
-                aria-label="Search bank"
-                placeholder="Search bank (e.g. GTBank, OPay, Access, Kuda)…"
-                value={bankQuery}
-                onChange={(e) => setBankQuery(e.target.value)}
-              />
-            ) : null}
-            <select id="j-bankCode" className="input" value={f.bankCode} onChange={set("bankCode")} aria-invalid={Boolean(issues.bankCode)} disabled={banks.length === 0}>
-              <option value="">{banks.length ? (q && filteredBanks.length === 0 ? "No bank matches that search" : "Choose your bank") : "Bank list unavailable"}</option>
-              {filteredBanks.map((b) => (
-                <option key={b.code} value={b.code}>
-                  {cleanBankName(b.name)}
-                </option>
-              ))}
-            </select>
+            <BankPicker banks={banks} value={f.bankCode} onChange={(bankCode) => setF((s) => ({ ...s, bankCode }))} invalid={Boolean(issues.bankCode)} />
             {banksError ? <span className="form-error">{banksError}</span> : null}
             {issues.bankCode ? <span className="form-error">{issues.bankCode}</span> : null}
           </div>
