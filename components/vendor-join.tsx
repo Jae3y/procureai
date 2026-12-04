@@ -22,11 +22,21 @@ type Fields = {
 const EMPTY: Fields = { businessName: "", phone: "", sells: "", city: "", rcNumber: "", ownerName: "", bankCode: "", accountNumber: "", email: "", consent: false, password: "" };
 
 /** Vendor registration: once, on a phone. Afterwards buyers' requests that match find them, and quoting is one message. */
-export function VendorJoin({ banks, banksError, signedInEmail }: { banks: Array<{ name: string; code: string }>; banksError: string | null; signedInEmail: string | null }) {
+export function VendorJoin({
+  banks,
+  banksError,
+  signedInEmail,
+  foundingSpotsLeft = 0,
+}: {
+  banks: Array<{ name: string; code: string }>;
+  banksError: string | null;
+  signedInEmail: string | null;
+  foundingSpotsLeft?: number;
+}) {
   const [f, setF] = useState<Fields>({ ...EMPTY, email: signedInEmail ?? "" });
   const send = useAction<Partial<Fields>, { id: string; businessName: string; foundingNumber: number | null }>("/api/vendors/register");
   const [founding, setFounding] = useState<number | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ id: string; name: string } | null>(null);
   const [showPw, setShowPw] = useState(false);
   const issues = ((send.error?.details as { issues?: Array<{ path: string; message: string }> } | undefined)?.issues ?? []).reduce<Record<string, string>>(
     (acc, i) => ({ ...acc, [i.path]: i.message }),
@@ -56,7 +66,7 @@ export function VendorJoin({ banks, banksError, signedInEmail }: { banks: Array<
         <div style={{ paddingTop: 36 }} role="status">
           <h1>You&apos;re registered.</h1>
           <p className="note">
-            {done} is now in ProcureAI&apos;s vendor directory. When a buyer asks for what you sell, you get a link: just write your price and terms, the way you would on
+            {done.name} is now in ProcureAI&apos;s vendor directory. When a buyer asks for what you sell, you get a link: just write your price and terms, the way you would on
             WhatsApp.
           </p>
           <p className="note" style={{ fontSize: 14 }}>
@@ -67,12 +77,17 @@ export function VendorJoin({ banks, banksError, signedInEmail }: { banks: Array<
               <span className="founding-badge">Founding vendor #{founding}</span>
               <br />
               <br />
-              You&apos;re one of the first businesses on ProcureAI. The badge stays on your profile for good.
+              You&apos;re one of the first 100 businesses on ProcureAI: this badge stays on your profile for good, and you pay 0% seller fees for your first 6 months once fees start.
             </p>
           ) : null}
-          <a className="btn" href="/vendor" style={{ marginTop: 16 }}>
-            Open your dashboard
-          </a>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
+            <a className="btn" href="/vendor">
+              Open dashboard &amp; QR code
+            </a>
+            <a className="btn-2" href={`/sellers/${done.id}`}>
+              View your public page
+            </a>
+          </div>
         </div>
       ) : (
         <form
@@ -84,7 +99,7 @@ export function VendorJoin({ banks, banksError, signedInEmail }: { banks: Array<
             void send.run(signedInEmail ? profile : { ...profile, password }).then((r) => {
               if (r.ok) {
                 setFounding(r.data.foundingNumber);
-                setDone(r.data.businessName);
+                setDone({ id: r.data.id, name: r.data.businessName });
                 // Stays on this page, so the layout's listener wouldn't see the new account until the next one. Signed out with a
                 // password, this request opened an account, so the event goes even if a replayed reply carried no cookie.
                 fireSignUpEvent(!signedInEmail && password ? "email" : undefined);
@@ -97,8 +112,17 @@ export function VendorJoin({ banks, banksError, signedInEmail }: { banks: Array<
           <p className="note" style={{ margin: "4px 0 8px" }}>
             Buyers type what they need and ProcureAI sends the request to registered vendors who sell it. You reply in your own words. When a buyer picks you, 30% goes to your
             business account as soon as their payment is confirmed (10% on your first 3 orders), and the rest is held for you until delivery. Every finished order builds a record of
-            deliveries and payments that you can show to other buyers, and buyers who ordered from you before ask you first. Registering is free.
+            deliveries and payments that you can show to other buyers, and buyers who ordered from you before ask you first. You also get a shareable public page and QR code for
+            your Instagram bio and WhatsApp so hesitant buyers can pay you safely from day one. Registering is free.
           </p>
+          {foundingSpotsLeft > 0 ? (
+            <div className="callout-codes" role="note" style={{ margin: "4px 0 8px" }}>
+              <span className="founding-badge">Founding vendor · {foundingSpotsLeft} of 100 spots left</span>
+              <p className="note" style={{ margin: "10px 0 0", fontSize: 14 }}>
+                Register now to lock in a permanent Founding Vendor badge and <strong>0% seller fees for your first 6 months</strong> once fees begin.
+              </p>
+            </div>
+          ) : null}
           {field("businessName", "Business name", { autoComplete: "organization" })}
           {field("phone", "Phone (where buyers' requests reach you)", { type: "tel", inputMode: "tel", autoComplete: "tel", placeholder: "0803 412 7781" })}
           {field("sells", "What you sell", { placeholder: "e.g. T-shirts, printing, branded merch" })}

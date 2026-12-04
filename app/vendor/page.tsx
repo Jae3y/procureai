@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Notifications, SignOutButton, VendorInvitations, VendorProfileForm, VendorRecord } from "@/components/account-dashboard";
+import QRCode from "qrcode";
+import { Notifications, SignOutButton, VendorInvitations, VendorProfileForm, VendorRecord, VendorShareCard } from "@/components/account-dashboard";
 import { ListingsManager } from "@/components/marketplace";
 import { SiteShell } from "@/components/site-shell";
 import { CATEGORIES } from "@/lib/domain/listings";
+import { env } from "@/lib/env";
 import { pageAccount } from "@/lib/http/page-auth";
 import { isProviderError, payments } from "@/lib/payments";
 import { log } from "@/lib/log";
@@ -19,6 +21,9 @@ export default async function VendorDashboardPage() {
   const contactId = account.vendorContactId;
   if (!contactId) redirect("/vendors/join");
   const v = await buildVendorDashboard({ ...account, vendorContactId: contactId });
+  const publicPath = `/sellers/${contactId}`;
+  const publicUrl = `${env().APP_BASE_URL.replace(/\/+$/, "")}${publicPath}`;
+  const qrDataUrl = await QRCode.toDataURL(publicUrl, { width: 288, margin: 2, color: { dark: "#16150f", light: "#ffffff" } });
   let banks: Array<{ name: string; code: string }> = [];
   let banksError: string | null = null;
   try {
@@ -42,6 +47,7 @@ export default async function VendorDashboardPage() {
         </p>
         <Notifications rows={v.notifications} />
         <VendorRecord v={v} />
+        <VendorShareCard businessName={v.profile.businessName} publicPath={publicPath} publicUrl={publicUrl} qrDataUrl={qrDataUrl} />
         <VendorInvitations v={v} />
         <ListingsManager listings={v.listings} categories={CATEGORIES} />
         <VendorProfileForm profile={v.profile} pendingBank={v.pendingBank} twoStepOn={v.twoStepOn} banks={banks} banksError={banksError} />

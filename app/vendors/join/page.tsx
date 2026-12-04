@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import { redirect } from "next/navigation";
 import { VendorJoin } from "@/components/vendor-join";
+import { FOUNDING_VENDOR_LIMIT, foundingSpotsTaken } from "@/lib/founding";
 import { pageAccount } from "@/lib/http/page-auth";
 import { isProviderError, payments } from "@/lib/payments";
 import { log } from "@/lib/log";
@@ -15,8 +16,9 @@ export const metadata: Metadata = pageMetadata({
 
 /** /vendors/join — a vendor registers once; from then on a quote is just the reply in their own words. */
 export default async function VendorJoinPage() {
-  const account = await pageAccount();
+  const [account, taken] = await Promise.all([pageAccount(), foundingSpotsTaken()]);
   if (account?.vendorContactId) redirect("/vendor");
+  const foundingSpotsLeft = Math.max(0, FOUNDING_VENDOR_LIMIT - taken);
   let banks: Array<{ name: string; code: string }> = [];
   let banksError: string | null = null;
   try {
@@ -27,5 +29,5 @@ export default async function VendorJoinPage() {
     log.warn({ err: err.message }, "could not load Kora's bank list for vendor registration");
     banksError = err.userMessage;
   }
-  return <VendorJoin banks={banks} banksError={banksError} signedInEmail={account?.email ?? null} />;
+  return <VendorJoin banks={banks} banksError={banksError} signedInEmail={account?.email ?? null} foundingSpotsLeft={foundingSpotsLeft} />;
 }

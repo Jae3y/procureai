@@ -48,8 +48,13 @@ export default async function SellerPage({ params }: { params: Promise<{ id: str
         </div>
         <SellerRecord record={record} />
         <TrustNote />
+        <div style={{ margin: "16px 0 24px", display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+          <Link href="/buy" className="btn">
+            Ask for a quote on ProcureAI
+          </Link>
+        </div>
         {s.listings.length === 0 ? (
-          <p className="note">No products listed yet.</p>
+          <p className="note">No products listed yet. You can still start a request and get a protected quote.</p>
         ) : (
           <ul className="mk-grid">
             {s.listings.map((l) => (
@@ -57,6 +62,9 @@ export default async function SellerPage({ params }: { params: Promise<{ id: str
             ))}
           </ul>
         )}
+        <p className="note" style={{ marginTop: 32, fontSize: 14 }}>
+          Sell goods or services in Nigeria? <Link href="/vendors/join">Create your own verified ProcureAI page →</Link>
+        </p>
       </section>
     </SiteShell>
   );

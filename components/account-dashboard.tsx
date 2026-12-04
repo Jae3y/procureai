@@ -534,3 +534,69 @@ export function VendorProfileForm({
     </div>
   );
 }
+
+/** Shareable public storefront + QR code so a vendor gets Day-1 trust value on Instagram & WhatsApp. */
+export function VendorShareCard({
+  businessName,
+  publicPath,
+  publicUrl,
+  qrDataUrl,
+}: {
+  businessName: string;
+  publicPath: string;
+  publicUrl: string;
+  qrDataUrl: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const waText = `See ${businessName} on ProcureAI — verified business, staged payment (your money is protected until delivery): ${publicUrl}`;
+  const waHref = `https://wa.me/?text=${encodeURIComponent(waText)}`;
+  const slug = businessName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "procureai";
+
+  return (
+    <div className="account-block">
+      <div className="account-block-head">
+        <h2>Your public page &amp; QR code</h2>
+        <Link href={publicPath} className="btn-2 btn-sm">
+          View page
+        </Link>
+      </div>
+      <p className="note" style={{ marginTop: 0 }}>
+        Put this link in your Instagram bio, WhatsApp Business profile, or send it when a new buyer hesitates to pay upfront. They see your verified business, your products, and your completed-order record.
+      </p>
+      <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "center", marginTop: 14 }}>
+        <img
+          src={qrDataUrl}
+          alt={`QR code for ${businessName} on ProcureAI`}
+          width={144}
+          height={144}
+          style={{ borderRadius: 10, border: "1px solid var(--line)", background: "#fff", flexShrink: 0 }}
+        />
+        <div style={{ display: "grid", gap: 10, flex: "1 1 240px", minWidth: 0 }}>
+          <div className="mono" style={{ fontSize: 13, wordBreak: "break-all", padding: "8px 10px", background: "var(--bg)", border: "1px solid var(--line)", borderRadius: 8 }}>
+            {publicUrl}
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                void navigator.clipboard?.writeText(publicUrl).then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2500);
+                });
+              }}
+            >
+              {copied ? "Link copied" : "Copy link"}
+            </button>
+            <a className="btn-2 btn-sm" href={waHref} target="_blank" rel="noopener noreferrer">
+              Share on WhatsApp
+            </a>
+            <a className="btn-2 btn-sm" href={qrDataUrl} download={`${slug}-procureai-qr.png`}>
+              Download QR code
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
