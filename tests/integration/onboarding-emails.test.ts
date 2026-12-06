@@ -138,7 +138,7 @@ describe("onboarding emails: who gets which", () => {
     expect(vendorText).toContain("QR code");
     expect(vendorText).toContain("nobody can pay to rank above you");
     expect(vendorText).toContain("Founding Vendor badge");
-    expect(vendorText).toContain("no seller fees for your first 6 months");
+    expect(vendorText).toContain("no seller fees in your first 6 months");
     expect(vendorText).toContain("30%");
     expect(vendorText).not.toContain("side by side");
   });
@@ -159,7 +159,7 @@ describe("onboarding emails: who gets which", () => {
     const [m] = onboardingSent(a.email);
     expect(m?.text).toContain("/vendors/join");
     expect(m?.text).toContain("Founding Vendor badge");
-    expect(m?.text).toContain("no seller fees for their first 6 months");
+    expect(m?.text).toContain("no seller fees in their first 6 months");
   });
 
   it("a buyer who hasn't posted a request gets one nudge on day 2 to 4, not before and not after", async () => {
@@ -227,6 +227,40 @@ describe("onboarding emails: who gets which", () => {
   });
 });
 
+describe("onboarding emails: payment mode and intent", () => {
+  it("says 'test mode' by the provider that takes payments: a live Paystack key means no test-mode line, even with a Kora test key", async () => {
+    const a = await buyer();
+    const keys = { PAYMENT_PROVIDER: "paystack", PAYSTACK_SECRET_KEY: "sk_live_abc123", PAYSTACK_PUBLIC_KEY: "pk_live_abc123", DEMO_MODE: "false", ADMIN_TOKEN: "x".repeat(32) };
+    const before = Object.fromEntries(Object.keys(keys).map((k) => [k, process.env[k]]));
+    try {
+      Object.assign(process.env, keys);
+      resetEnvCache();
+      await sendWelcomeNow(a.id);
+    } finally {
+      for (const [k, v] of Object.entries(before)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      resetEnvCache();
+    }
+    expect(onboardingSent(a.email)[0]?.text ?? "").not.toContain("no real money moves");
+  });
+
+  it("someone who ticked 'both' gets the buyer welcome plus the way to register a business", async () => {
+    const a = await buyer({ intent: "BOTH" });
+    await sendWelcomeNow(a.id);
+    const text = onboardingSent(a.email)[0]?.text ?? "";
+    expect(text).toContain("/buy");
+    expect(text).toContain("/vendors/join");
+  });
+
+  it("never states a count of remaining Founding Vendor spots, which can change before the email is read", async () => {
+    const a = await buyer({ intent: "SELL" });
+    await sendWelcomeNow(a.id);
+    expect(onboardingSent(a.email)[0]?.text ?? "").not.toMatch(/\d+ of those are still free/);
+  });
+});
+
 describe("onboarding emails: unsubscribe", () => {
   it("every nudge and tip carries a one-click unsubscribe, and using it stops the rest of the sequence", async () => {
     const a = await buyer({ ageDays: 3, consent: true });
@@ -278,7 +312,7 @@ describe("onboarding emails: never twice", () => {
 });
 
 describe("onboarding emails: the words", () => {
-  const base = { account: { id: "a", name: "Ada Obi", signupMethod: "email" }, activated: false, base: "https://procureai.com.ng" } as const;
+  const base = { account: { id: "a", name: "Ada Obi", signupMethod: "email", intent: null }, activated: false, base: "https://procureai.com.ng" } as const;
   const contexts: OnboardingContext[] = [];
   for (const testMode of [true, false]) {
     contexts.push({ ...base, audience: "buyer", business: null, foundingSpotsLeft: 0, testMode });
