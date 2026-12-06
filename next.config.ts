@@ -11,7 +11,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   // Recorded identity fixtures are read from disk at runtime (SIMULATE_IDENTITY); ship them with the server.
   outputFileTracingIncludes: {
-    "/**": ["./lib/kora/fixtures/**/*.json"],
+    "/**": ["./lib/kora/fixtures/**/*.json", "./content/blog/**/*.md"],
     // The record PNG embeds Inter (it has the ₦ glyph the image renderer's default font lacks).
     "/r/[signedId]/image": ["./node_modules/@fontsource/inter/files/inter-latin*-normal.woff"],
   },

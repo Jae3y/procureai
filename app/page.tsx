@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { hasPosts } from "@/lib/blog";
 import { HomePage } from "@/components/home-page";
 import { exampleRequests } from "@/lib/examples";
 import { accountCookieName } from "@/lib/http/session";
@@ -18,7 +19,7 @@ export default async function Home() {
   return (
     <>
       <JsonLd data={[organizationJsonLd(), websiteJsonLd()]} />
-      <HomePage signedIn={signedIn} examples={exampleRequests()} />
+      <HomePage signedIn={signedIn} examples={exampleRequests()} hasBlog={hasPosts()} />
     </>
   );
 }
