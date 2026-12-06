@@ -57,8 +57,18 @@ export function sellerFee(payoutKobo: Kobo, opts: { foundingUntil?: Date | null;
   return roundToNaira(rateOf(SELLER_FEE_BP, payoutKobo));
 }
 
-export function foundingFeeHolidayEnds(registeredAt: Date): Date {
-  const d = new Date(registeredAt);
+/** FEES_STARTED_AT ("2027-01-15", or empty) as a date. */
+export function parseFeesStart(value: string): Date | null {
+  return value ? new Date(value) : null;
+}
+
+/**
+ * When a founding seller's free months end. They run from the later of sign-up and the day fees started, so a
+ * seller who joined while fees were still off gets all six months once fees begin (what the sign-up page promises).
+ * With no start day set, they run from sign-up.
+ */
+export function foundingFeeHolidayEnds(registeredAt: Date, feesStartedAt?: Date | null): Date {
+  const d = new Date(feesStartedAt && feesStartedAt > registeredAt ? feesStartedAt : registeredAt);
   d.setUTCMonth(d.getUTCMonth() + FOUNDING_SELLER_FREE_MONTHS);
   return d;
 }
@@ -91,10 +101,12 @@ export function feesForOrder(input: {
   amountKobo: Kobo;
   buyerIsPlus: boolean;
   seller: { foundingNumber: number | null; registeredAt: Date | null } | null;
+  /** The day fees were switched on (FEES_STARTED_AT); founding sellers' free months count from it. */
+  feesStartedAt?: Date | null;
   now?: Date;
 }): OrderFees {
   if (!input.enabled || input.isDemo) return { buyerFeeKobo: 0n, sellerFeeKobo: 0n };
-  const foundingUntil = input.seller?.foundingNumber != null && input.seller.registeredAt ? foundingFeeHolidayEnds(input.seller.registeredAt) : null;
+  const foundingUntil = input.seller?.foundingNumber != null && input.seller.registeredAt ? foundingFeeHolidayEnds(input.seller.registeredAt, input.feesStartedAt) : null;
   return {
     buyerFeeKobo: buyerProtectionFee(input.amountKobo, { plus: input.buyerIsPlus }),
     sellerFeeKobo: sellerFee(input.amountKobo, { foundingUntil, ...(input.now ? { now: input.now } : {}) }),
