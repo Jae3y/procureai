@@ -1,8 +1,19 @@
 import type { MetadataRoute } from "next";
+import { allPosts } from "@/lib/blog";
 import { db } from "@/lib/db";
 import { log } from "@/lib/log";
 
 const BASE = "https://procureai.com.ng";
+
+/** The blog index (once there is a post) and every post, dated by its front matter. */
+function blogEntries(): MetadataRoute.Sitemap {
+  const posts = allPosts();
+  if (posts.length === 0) return [];
+  return [
+    { url: `${BASE}/blog`, lastModified: new Date(`${posts[0]!.date}T00:00:00Z`), changeFrequency: "weekly", priority: 0.6 },
+    ...posts.map((p) => ({ url: `${BASE}/blog/${p.slug}`, lastModified: new Date(`${p.date}T00:00:00Z`), changeFrequency: "monthly" as const, priority: 0.6 })),
+  ];
+}
 
 /** Read on request (not at build time), so new products and sellers appear without a redeploy. */
 export const dynamic = "force-dynamic";
@@ -14,6 +25,7 @@ const STATIC: MetadataRoute.Sitemap = [
   { url: `${BASE}/signup`, changeFrequency: "monthly", priority: 0.6 },
   { url: `${BASE}/help`, changeFrequency: "monthly", priority: 0.5 },
   { url: `${BASE}/guides/check-a-vendor-before-you-pay`, lastModified: new Date("2026-12-02"), changeFrequency: "monthly", priority: 0.6 },
+  ...blogEntries(),
   { url: `${BASE}/terms`, changeFrequency: "monthly", priority: 0.3 },
   { url: `${BASE}/privacy`, changeFrequency: "monthly", priority: 0.3 },
   { url: `${BASE}/refunds`, changeFrequency: "monthly", priority: 0.3 },

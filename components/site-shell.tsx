@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { hasPosts } from "@/lib/blog";
 import { COMPANY_LINE } from "@/lib/legal";
 import { Logo } from "./ui";
 
@@ -34,6 +35,7 @@ export function SiteShell({ signedIn, children }: { signedIn: boolean; children:
         <span style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
           <Link href="/help">Help</Link>
           <Link href="/guides/check-a-vendor-before-you-pay">Check a vendor before you pay</Link>
+          {hasPosts() ? <Link href="/blog">Blog</Link> : null}
           <Link href="/terms">Terms</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/refunds">Refunds and disputes</Link>

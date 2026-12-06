@@ -9,8 +9,8 @@
   "scripts": {
     "dev": "next dev --port 3000",
     "dev:offline": "tsx scripts/dev-offline.ts",
-    "build": "prisma generate && next build",
-    "vercel-build": "prisma generate && (prisma migrate deploy || (sleep 10 && prisma migrate deploy) || (sleep 30 && prisma migrate deploy)) && next build",
+    "build": "tsx scripts/check-blog.ts && prisma generate && next build",
+    "vercel-build": "tsx scripts/check-blog.ts && prisma generate && (prisma migrate deploy || (sleep 10 && prisma migrate deploy) || (sleep 30 && prisma migrate deploy)) && next build",
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -30,6 +30,7 @@
     "test:integration": "vitest run --project integration",
     "test:sandbox": "vitest run --project sandbox",
     "test:e2e": "playwright test",
+    "check:blog": "tsx scripts/check-blog.ts",
     "verify:banned": "tsx scripts/verify-banned.ts",
     "verify:bundle": "tsx scripts/verify-client-bundle.ts",
     "golive:check": "tsx scripts/golive-check.ts"
@@ -39,6 +40,7 @@
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
     "@vercel/blob": "2.8.2",
+    "marked": "18.4.0",
     "next": "^16.4.6",
     "pg": "8.23.1",
     "pino": "10.4.0",

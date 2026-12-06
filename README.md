@@ -113,3 +113,20 @@ npm test                              # unit + integration tests
 
 Optional: `RESEND_API_KEY` (and `EMAIL_FROM`) turns on email for password resets and notifications. Without it,
 notifications stay in the app and the reset screen says to contact support.
+`EMAIL_REPLY_TO` (optional) is sent as the Reply-To on every email, so replies reach a mailbox someone reads instead of the sending address.
+
+## Blog
+
+Posts are markdown files in `content/blog/<slug>.md` with this front matter (title and date are required; the body has no H1):
+
+```
+---
+title: "How to pay a vendor safely in Nigeria"
+description: "Under 160 characters, used as the meta description."
+date: 2026-12-05
+keyword: "pay vendor safely"
+author: "Jackson"
+---
+```
+
+A `## Frequently asked questions` section with `### question` headings also becomes FAQ structured data. `npm run check:blog` validates every post and runs before each build.

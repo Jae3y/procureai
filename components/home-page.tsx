@@ -123,7 +123,7 @@ function parseText(t: string): ParsedRequest {
 /** Landing tagline: edit here. */
 const TAGLINE = ["Buy like you checked everyone.", "Because we did."];
 
-export function HomePage({ signedIn = false, examples }: { signedIn?: boolean; examples: ExampleRequest[] }) {
+export function HomePage({ signedIn = false, examples, hasBlog = false }: { signedIn?: boolean; examples: ExampleRequest[]; hasBlog?: boolean }) {
   const router = useRouter();
   const getExample = (idx: number): ExampleRequest => examples[idx] ?? examples[0] ?? { short: "", full: "" };
   const [mode, setMode] = useState<"buy" | "sell">("buy");
@@ -752,6 +752,11 @@ export function HomePage({ signedIn = false, examples }: { signedIn?: boolean; e
             <Link href="/help" style={{ color: "var(--muted)" }}>
               Help
             </Link>
+            {hasBlog ? (
+              <Link href="/blog" style={{ color: "var(--muted)" }}>
+                Blog
+              </Link>
+            ) : null}
             <Link href="/terms" style={{ color: "var(--muted)" }}>
               Terms
             </Link>
