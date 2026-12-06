@@ -90,6 +90,15 @@ describe("email", () => {
     expect(text).toContain("PROCURE-AI TECHNOLOGIES (BN 9976366)");
   });
 
+  it("loads Fraunces + Inter with deliberate fallbacks, and no bare Arial/Helvetica stacks", () => {
+    const { html } = renderEmail({ heading: "Welcome", paragraphs: ["Hello"], button: { label: "Open", url: "https://procureai.com.ng/x" } });
+    expect(html).toContain("fonts.googleapis.com/css2?family=Fraunces");
+    expect(html).toContain("family=Inter");
+    expect(html).toMatch(/<h1[^>]*font:700 26px\/1\.2 'Fraunces',Georgia,'Times New Roman',serif/);
+    expect(html).toMatch(/<p[^>]*font:400 16px\/1\.55 'Inter','Helvetica Neue',Helvetica,Arial,sans-serif/);
+    expect(html).not.toMatch(/font:[^;"]*\bArial,Helvetica,sans-serif/);
+  });
+
   it("once email works, a real purchase can't be paid for until the email is confirmed", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
     setEnv({ RESEND_API_KEY: "re_test_only_not_a_real_key" });
