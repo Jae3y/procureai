@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as approvePost } from "@/app/api/requests/[id]/approve/route";
 import { db } from "@/lib/db";
@@ -97,6 +99,14 @@ describe("email", () => {
     expect(html).toMatch(/<h1[^>]*font:700 26px\/1\.2 'Fraunces',Georgia,'Times New Roman',serif/);
     expect(html).toMatch(/<p[^>]*font:400 16px\/1\.55 'Inter','Helvetica Neue',Helvetica,Arial,sans-serif/);
     expect(html).not.toMatch(/font:[^;"]*\bArial,Helvetica,sans-serif/);
+  });
+
+  it("shows the ProcureAI logo in the header: an <img> with an absolute HTTPS procureai.com.ng URL, alt text and the name as live text", () => {
+    const { html } = renderEmail({ heading: "Welcome", paragraphs: ["Hello"] });
+    expect(html).toMatch(/<img src="https:\/\/procureai\.com\.ng\/email\/logo\.png" width="40" height="40" alt="ProcureAI logo"/);
+    expect(html).toContain(">ProcureAI</td>");
+    expect(html.match(/<img /g)).toHaveLength(1);
+    expect(existsSync(join(process.cwd(), "public/email/logo.png"))).toBe(true);
   });
 
   it("once email works, a real purchase can't be paid for until the email is confirmed", async () => {
