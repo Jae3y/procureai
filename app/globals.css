@@ -676,3 +676,24 @@ main:focus { outline: none; }
 .blog-cta h2 { margin: 0 0 8px; }
 .blog-cta p { margin: 0 0 14px; font: 400 17px/1.55 var(--font-body); }
 .blog-cta a:not(.btn) { color: var(--ink); }
+/* Short, one-question-at-a-time flows: the welcome step after Google, and sign-up. */
+.flow { max-width: 560px; margin: 0 auto; padding: 56px var(--gutter) 120px; }
+.flow-count { margin: 0 0 10px; font: 500 14px/1.2 var(--font-body); color: var(--muted); }
+.flow-bars { display: flex; gap: 6px; margin: 0 0 28px; }
+.flow-bars span { flex: 1; height: 4px; border-radius: 2px; background: var(--hairline); transition: background 300ms; }
+.flow-bars span.on { background: var(--ink); }
+.flow-title { margin: 0 0 20px; font: 600 clamp(26px, 5vw, 34px)/1.1 var(--font-display); letter-spacing: -0.03em; outline: none; }
+.flow-step { display: grid; gap: 18px; animation: flow-from-right 260ms ease both; }
+.flow-step.from-left { animation-name: flow-from-left; }
+.flow-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 8px; }
+.flow-actions .btn { margin-left: auto; }
+@keyframes flow-from-right { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes flow-from-left { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .flow-step { animation: none; } }
+.chip-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.chip { min-height: 44px; padding: 10px 16px; border: 1.5px solid var(--hairline); border-radius: 999px; background: var(--surface); font: 500 15px/1.2 var(--font-body); color: var(--ink); cursor: pointer; }
+.chip:hover { border-color: var(--muted); }
+.chip.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.chip:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.flow-sub { margin: 0 0 4px; font: 600 clamp(20px, 4vw, 24px)/1.2 var(--font-display); letter-spacing: -0.02em; outline: none; }
+.flow-q { margin: 0 0 10px; font: 500 15px/1.3 var(--font-body); color: var(--muted); }

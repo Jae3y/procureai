@@ -3,7 +3,7 @@
  * reviewed them; LEGAL_REVIEWED switches off the draft notice once that has happened.
  */
 export const LEGAL_REVIEWED = false;
-export const LEGAL_UPDATED = "3 December 2026";
+export const LEGAL_UPDATED = "6 December 2026";
 export const SUPPORT_EMAIL = "hello@procureai.com.ng";
 
 /**
@@ -92,7 +92,7 @@ export const PRIVACY: LegalSection[] = [
     heading: "Who sees it",
     paragraphs: [
       "Our payment processor, Kora (Korapay), to verify businesses and move money.",
-      "Our AI providers — xKiro (primary) and Google (Gemini, backup) — receive the text of purchase requests and vendor replies so they can read them. They never receive bank details or passwords. When our Google free-tier backup is used, Google may use that text to improve its products.",
+      "Our AI providers — xKiro (primary) and Google (Gemini, backup) — receive the text of purchase requests and vendor replies so they can read them. xKiro passes that text on to the AI model company that writes the answer; it says it does not keep the content of requests in normal use, except a copy of a failed request for about 12 hours to find the fault. Before any text is sent, we remove long numbers (such as bank account numbers), phone numbers and email addresses from it. They never receive passwords. When our Google free-tier backup is used, Google may use that text to improve its products.",
       "Vercel hosts the website, Neon stores the database, and Resend sends our emails. Cloudflare runs the security check on the sign-up form and sees your device's network address while it does. Sentry receives technical reports when something on the site breaks: what failed and where, never your password, bank details or messages. Google Analytics 4 (when enabled) receives aggregate page visit and sign-up counts with IP anonymisation — never your password, bank details, or order messages.",
       "A buyer sees the business details of vendors who quote; a vendor sees the request and, once chosen, the buyer's messages. The shareable record shows what was bought and the payment trail, not bank account numbers.",
     ],

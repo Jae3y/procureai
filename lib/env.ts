@@ -26,6 +26,13 @@ const EnvSchema = z
     /** Largest amount Kora accepts on one one-time bank-transfer account (NGN). Raise if Kora raises our live limit. */
     KORA_MAX_CHARGE_NAIRA: z.coerce.number().int().min(1_000).max(100_000_000).default(1_000_000),
     /** Largest amount Kora allows per single payout transfer (NGN). Set to 500000 for Tier 1; bigger stages split automatically. */
+    /**
+     * Kora's daily limits for a new account (Tier 1: collect NGN 1,000,000 a day, pay out NGN 500,000 a day). 0 = no daily
+     * limit (a higher tier, or another provider). Set both to Kora's figures while on Tier 1: orders that could never fit
+     * are refused up front, and a payout that doesn't fit today's allowance waits for room instead of failing at Kora.
+     */
+    KORA_DAILY_COLLECTION_NAIRA: z.coerce.number().int().min(0).max(100_000_000_000).default(0),
+    KORA_DAILY_PAYOUT_NAIRA: z.coerce.number().int().min(0).max(100_000_000_000).default(0),
     KORA_MAX_PAYOUT_NAIRA: z.coerce.number().int().min(1_000).max(100_000_000).default(10_000_000),
     DATABASE_URL: z.string().startsWith("postgres"),
     AI_API_KEY: z.string().default(""),
@@ -66,6 +73,13 @@ const EnvSchema = z
      * Off by default; while off, the older single welcome email is sent instead. Needs RESEND_API_KEY too.
      */
     LIFECYCLE_EMAILS: bool.default(false),
+    /**
+     * How many live bank-account name lookups the seller sign-up form may make per day across the whole site. Each can
+     * cost money (Kora bills every lookup, found or not), and the form is open to anyone, so this is the ceiling on what
+     * a stranger can spend. Over the ceiling the form falls back to the check that always runs before the first payout.
+     * 0 turns the sign-up lookup off.
+     */
+    VENDOR_BANK_LOOKUPS_PER_DAY: z.coerce.number().int().min(0).max(100_000).default(150),
     /** The owner's account email: failed payouts, disputes and deletion requests are sent there. */
     OPS_ALERT_EMAIL: z.string().default(""),
     /** "Continue with Google": the OAuth client from Google Cloud. The button is hidden until both are set. */

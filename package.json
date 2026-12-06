@@ -70,6 +70,7 @@
     "deepmerge-ts": "^8.0.2",
     "mysql2": "^3.24.5",
     "zod": "$zod",
-    "effect": "3.22.4"
+    "effect": "3.22.4",
+    "cross-spawn": "^7.1.2"
   }
 }

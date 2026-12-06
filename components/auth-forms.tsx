@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { useAction, type ActionError } from "./hooks";
 import { Spinner } from "./ui";
+import { HEARD, INTENTS } from "@/lib/onboarding-options";
 
 /** Sign-in screens. After success the page reloads fully, so every server component sees the new session. */
 
@@ -134,23 +135,6 @@ export function LoginForm({ next, google = false, error = null, startAtCode = fa
     </FormShell>
   );
 }
-
-const INTENTS = [
-  { value: "BUY", title: "Buy", hint: "Get quotes from vendors and pay safely" },
-  { value: "SELL", title: "Sell", hint: "Get requests and get paid before you start" },
-  { value: "BOTH", title: "Both", hint: "I buy and I sell" },
-] as const;
-
-const HEARD = [
-  { value: "WHATSAPP", label: "WhatsApp" },
-  { value: "INSTAGRAM", label: "Instagram" },
-  { value: "X", label: "X (Twitter)" },
-  { value: "FACEBOOK", label: "Facebook" },
-  { value: "FRIEND", label: "A friend or colleague" },
-  { value: "EVENT", label: "An event" },
-  { value: "SEARCH", label: "Google or another search" },
-  { value: "OTHER", label: "Somewhere else" },
-] as const;
 
 const EMAIL_TYPOS: Record<string, string> = {
   "gmial.com": "gmail.com", "gmai.com": "gmail.com", "gmail.con": "gmail.com", "gamil.com": "gmail.com", "gmail.co": "gmail.com",
@@ -321,6 +305,8 @@ function TurnstileBox({ siteKey, onToken, resetKey }: { siteKey: string; onToken
 }
 
 export function SignupForm({ next, google = false, turnstileSiteKey = "" }: { next: string; google?: boolean; turnstileSiteKey?: string }) {
+  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [back, setBack] = useState(false);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -335,140 +321,207 @@ export function SignupForm({ next, google = false, turnstileSiteKey = "" }: { ne
   const [token, setToken] = useState("");
   const [checkRound, setCheckRound] = useState(0);
   const [openedAt] = useState(() => Date.now());
+  const heading = useRef<HTMLHeadingElement>(null);
   const send = useAction<Record<string, unknown>, { ok: boolean; intent: "BUY" | "SELL" | "BOTH" }>("/api/auth/signup");
   const fullName = `${firstName} ${lastName}`.trim();
   const pw = passwordState(password, fullName, email);
   const typo = emailSuggestion(email.trim());
-  // What still stands between this person and the button, in the order the fields appear, so a greyed-out
-  // button never leaves them guessing.
-  const missing = [
-    !firstName.trim() || !lastName.trim() ? "your first and last name" : null,
-    !email.trim() ? "your email" : null,
-    !phone.trim() ? "your phone number" : null,
-    !intent ? "whether you'll buy, sell or both" : null,
-    !pw.longEnough ? "a password of at least 10 characters" : null,
-    !agreed ? "agreeing to the terms" : null,
-    turnstileSiteKey && !token ? "the quick check that you're a person" : null,
-  ].filter((m): m is string => m !== null);
+
+  // One short screen at a time; what's still needed on this screen is said under its button.
+  const needs: string[][] = [
+    [!intent ? "whether you'll buy, sell or both" : ""],
+    [
+      !firstName.trim() || !lastName.trim() ? "your first and last name" : "",
+      !/^\S+@\S+\.\S+$/.test(email.trim()) ? "a valid email" : "",
+      !pw.longEnough ? "a password of at least 10 characters" : "",
+    ],
+    [!agreed ? "agreeing to the terms" : "", turnstileSiteKey && !token ? "the quick check that you're a person" : ""],
+  ];
+  const missing = (needs[step] ?? []).filter(Boolean);
   const ready = missing.length === 0;
-  const started = Boolean(firstName || lastName || email || phone || password || intent);
+  const started = step === 0 ? Boolean(intent) : step === 1 ? Boolean(firstName || lastName || email || password) : true;
+
+  // A refusal that belongs to an earlier screen takes the person back to it.
+  const issuePaths = ((send.error?.details as { issues?: Array<{ path: string }> } | undefined)?.issues ?? []).map((i) => i.path);
+  const errorStep = issuePaths.some((p) => ["firstName", "lastName", "email", "password", "phone"].includes(p)) ? 1 : issuePaths.includes("intent") ? 0 : null;
+  useEffect(() => {
+    if (errorStep !== null && errorStep < step) {
+      setBack(true);
+      setStep(errorStep as 0 | 1);
+    }
+  }, [errorStep, step, send.error]);
+
+  useEffect(() => {
+    heading.current?.focus();
+  }, [step]);
+
+  const go = (to: 0 | 1 | 2) => {
+    setBack(to < step);
+    setStep(to);
+  };
+
+  const submit = () => {
+    void send
+      .run({
+        firstName,
+        lastName,
+        email,
+        ...(phone.trim() ? { phone } : {}),
+        password,
+        intent,
+        ...(organisation.trim() ? { organisation } : {}),
+        ...(heardFrom ? { heardFrom } : {}),
+        marketingOptIn: marketing,
+        acceptTerms: agreed,
+        website,
+        openedAt,
+        ...(token ? { turnstileToken: token } : {}),
+      })
+      .then((r) => {
+        if (r.ok) window.location.assign(r.data.intent === "SELL" ? "/vendors/join" : next);
+        // The bot-check token was used (or refused): run the check again for the next try.
+        else if (turnstileSiteKey) setCheckRound((n) => n + 1);
+      });
+  };
+
+  const titles = ["How will you use ProcureAI?", "Your details", "Almost there"] as const;
   return (
     <FormShell title="Create your account" intro="Ask real vendors, keep every purchase in one place, and get told when something needs you.">
-      {google ? (
-        <>
-          <GoogleButton next={next} label="Continue with Google" />
-          <p className="note" style={{ margin: "-8px 0 20px", fontSize: 13 }}>
-            Continuing with Google means you agree to the <Link href="/terms">terms</Link> and <Link href="/privacy">privacy policy</Link>.
-          </p>
-        </>
-      ) : null}
+      <p className="flow-count" aria-live="polite">
+        Step {step + 1} of 3
+      </p>
+      <div className="flow-bars" aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className={i <= step ? "on" : ""} />
+        ))}
+      </div>
       <form
         noValidate
         className="account-form"
         onSubmit={(e) => {
           e.preventDefault();
-          void send
-            .run({
-              firstName,
-              lastName,
-              email,
-              phone,
-              password,
-              intent,
-              ...(organisation.trim() ? { organisation } : {}),
-              ...(heardFrom ? { heardFrom } : {}),
-              marketingOptIn: marketing,
-              acceptTerms: agreed,
-              website,
-              openedAt,
-              ...(token ? { turnstileToken: token } : {}),
-            })
-            .then((r) => {
-              if (r.ok) window.location.assign(r.data.intent === "SELL" ? "/vendors/join" : next);
-              // The bot-check token was used (or refused): run the check again for the next try.
-              else if (turnstileSiteKey) setCheckRound((n) => n + 1);
-            });
+          if (!ready) return;
+          if (step < 2) go((step + 1) as 1 | 2);
+          else submit();
         }}
       >
-        <div className="field-row">
-          <Field id="signup-first" label="First name" autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} error={issueFor(send.error, "firstName")} />
-          <Field id="signup-last" label="Last name" autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} error={issueFor(send.error, "lastName")} />
-        </div>
-        <div className="field">
-          <Field id="signup-email" label="Email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} error={issueFor(send.error, "email")} />
-          {typo ? (
-            <span className="note" style={{ fontSize: 14 }}>
-              Did you mean{" "}
-              <button type="button" className="btn-text" style={{ minHeight: 0, padding: 0 }} onClick={() => setEmail(typo)}>
-                {typo}
-              </button>
-              ?
-            </span>
+        <div key={step} className={`flow-step ${back ? "from-left" : "from-right"}`}>
+          <h2 className="flow-sub" tabIndex={-1} ref={heading}>
+            {titles[step]}
+          </h2>
+
+          {step === 0 ? (
+            <>
+              <fieldset className="intent-set">
+                <legend className="sr-only">What will you do on ProcureAI?</legend>
+                <div className="intent-grid">
+                  {INTENTS.map((o) => (
+                    <label key={o.value} className={`intent-card${intent === o.value ? " on" : ""}`}>
+                      <input type="radio" name="intent" value={o.value} checked={intent === o.value} onChange={() => setIntent(o.value)} />
+                      <span className="intent-title">{o.title}</span>
+                      <span className="intent-hint">{o.hint}</span>
+                    </label>
+                  ))}
+                </div>
+                {issueFor(send.error, "intent") ? <span className="form-error">{issueFor(send.error, "intent")}</span> : null}
+              </fieldset>
+              {google ? (
+                <>
+                  <p className="note" style={{ margin: "4px 0 0", textAlign: "center" }}>or</p>
+                  <GoogleButton next={next} label="Continue with Google" />
+                  <p className="note" style={{ margin: "-8px 0 0", fontSize: 13 }}>
+                    Continuing with Google means you agree to the <Link href="/terms">terms</Link> and <Link href="/privacy">privacy policy</Link>.
+                  </p>
+                </>
+              ) : null}
+            </>
           ) : null}
-        </div>
-        <Field id="signup-phone" label="Phone number" type="tel" inputMode="tel" autoComplete="tel" placeholder="0803 123 4567" value={phone} onChange={(e) => setPhone(e.target.value)} error={issueFor(send.error, "phone")} />
-        <fieldset className="intent-set">
-          <legend>What will you do on ProcureAI?</legend>
-          <div className="intent-grid">
-            {INTENTS.map((o) => (
-              <label key={o.value} className={`intent-card${intent === o.value ? " on" : ""}`}>
-                <input type="radio" name="intent" value={o.value} checked={intent === o.value} onChange={() => setIntent(o.value)} />
-                <span className="intent-title">{o.title}</span>
-                <span className="intent-hint">{o.hint}</span>
-              </label>
-            ))}
-          </div>
-          {issueFor(send.error, "intent") ? <span className="form-error">{issueFor(send.error, "intent")}</span> : null}
-        </fieldset>
-        <PasswordField id="signup-password" label="Password" value={password} onChange={setPassword} autoComplete="new-password" error={issueFor(send.error, "password")}>
-          {password ? (
-            <div className="pw-help" aria-live="polite">
-              <div className="meter" data-level={pw.score} aria-hidden="true">
-                <span />
-                <span />
-                <span />
+
+          {step === 1 ? (
+            <>
+              <div className="field-row">
+                <Field id="signup-first" label="First name" autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} error={issueFor(send.error, "firstName")} />
+                <Field id="signup-last" label="Last name" autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} error={issueFor(send.error, "lastName")} />
               </div>
-              <span className="note" style={{ fontSize: 13 }}>
-                {METER_LABEL[pw.score]}
-              </span>
-            </div>
+              <div className="field">
+                <Field id="signup-email" label="Email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} error={issueFor(send.error, "email")} />
+                {typo ? (
+                  <span className="note" style={{ fontSize: 14 }}>
+                    Did you mean{" "}
+                    <button type="button" className="btn-text" style={{ minHeight: 0, padding: 0 }} onClick={() => setEmail(typo)}>
+                      {typo}
+                    </button>
+                    ?
+                  </span>
+                ) : null}
+              </div>
+              <PasswordField id="signup-password" label="Password" value={password} onChange={setPassword} autoComplete="new-password" error={issueFor(send.error, "password")}>
+                {password ? (
+                  <div className="pw-help" aria-live="polite">
+                    <div className="meter" data-level={pw.score} aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                    <span className="note" style={{ fontSize: 13 }}>
+                      {METER_LABEL[pw.score]}
+                    </span>
+                  </div>
+                ) : null}
+                <ul className="pw-rules">
+                  <li className={pw.longEnough ? "ok" : ""}>At least 10 characters. A few random words is best.</li>
+                  <li className={password && !pw.personal ? "ok" : ""}>Doesn&apos;t contain your name or email</li>
+                  <li>We also reject common passwords and ones found in data breaches</li>
+                </ul>
+              </PasswordField>
+              <Field id="signup-phone" label="Phone number (optional)" type="tel" inputMode="tel" autoComplete="tel" placeholder="0803 123 4567" value={phone} onChange={(e) => setPhone(e.target.value)} error={issueFor(send.error, "phone")} />
+            </>
           ) : null}
-          <ul className="pw-rules">
-            <li className={pw.longEnough ? "ok" : ""}>At least 10 characters. A few random words is best.</li>
-            <li className={password && !pw.personal ? "ok" : ""}>Doesn&apos;t contain your name or email</li>
-            <li>We also reject common passwords and ones found in data breaches</li>
-          </ul>
-        </PasswordField>
-        <Field id="signup-org" label="Business or organisation (optional)" autoComplete="organization" value={organisation} onChange={(e) => setOrganisation(e.target.value)} error={issueFor(send.error, "organisation")} />
-        <div className="field">
-          <label htmlFor="signup-heard">How did you hear about ProcureAI? (optional)</label>
-          <select id="signup-heard" className="input" value={heardFrom} onChange={(e) => setHeardFrom(e.target.value)}>
-            <option value="">Choose one</option>
-            {HEARD.map((h) => (
-              <option key={h.value} value={h.value}>
-                {h.label}
-              </option>
-            ))}
-          </select>
+
+          {step === 2 ? (
+            <>
+              <div>
+                <p className="flow-q" id="heard-q">How did you hear about ProcureAI? (optional)</p>
+                <div className="chip-row" role="group" aria-labelledby="heard-q">
+                  {HEARD.map((h) => (
+                    <button key={h.value} type="button" className={`chip${heardFrom === h.value ? " on" : ""}`} aria-pressed={heardFrom === h.value} onClick={() => setHeardFrom(heardFrom === h.value ? "" : h.value)}>
+                      {h.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <Field id="signup-org" label="Business or organisation (optional)" autoComplete="organization" value={organisation} onChange={(e) => setOrganisation(e.target.value)} error={issueFor(send.error, "organisation")} />
+              <div className="hp" aria-hidden="true">
+                <label htmlFor="signup-website">Leave this field empty</label>
+                <input id="signup-website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+              </div>
+              <label className="check">
+                <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+                <span>
+                  I agree to the <Link href="/terms">terms</Link> and <Link href="/privacy">privacy policy</Link>.
+                </span>
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
+                <span>Send me ProcureAI news and tips. You can stop these at any time. Order and security emails always come through.</span>
+              </label>
+              {turnstileSiteKey ? <TurnstileBox siteKey={turnstileSiteKey} onToken={setToken} resetKey={checkRound} /> : null}
+            </>
+          ) : null}
         </div>
-        <div className="hp" aria-hidden="true">
-          <label htmlFor="signup-website">Leave this field empty</label>
-          <input id="signup-website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+
+        <div className="flow-actions">
+          {step > 0 ? (
+            <button type="button" className="btn-text" disabled={send.pending} onClick={() => go((step - 1) as 0 | 1)}>
+              Back
+            </button>
+          ) : (
+            <span />
+          )}
+          <button type="submit" className="btn" disabled={send.pending || !ready} aria-describedby="signup-missing">
+            {send.pending ? <Spinner label="Creating your account" /> : step < 2 ? "Continue" : "Create account"}
+          </button>
         </div>
-        <label className="check">
-          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-          <span>
-            I agree to the <Link href="/terms">terms</Link> and <Link href="/privacy">privacy policy</Link>.
-          </span>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
-          <span>Send me ProcureAI news and tips. You can stop these at any time. Order and security emails always come through.</span>
-        </label>
-        {turnstileSiteKey ? <TurnstileBox siteKey={turnstileSiteKey} onToken={setToken} resetKey={checkRound} /> : null}
-        <button type="submit" className="btn" disabled={send.pending || !ready} aria-describedby="signup-missing">
-          {send.pending ? <Spinner label="Creating your account" /> : "Create account"}
-        </button>
         <p id="signup-missing" className="note" style={{ fontSize: 14, margin: 0 }} aria-live="polite">
           {started && !ready ? `Still needed: ${missing.join(", ")}.` : ""}
         </p>

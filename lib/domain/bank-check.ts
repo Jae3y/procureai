@@ -1,4 +1,6 @@
 import { env } from "@/lib/env";
+import { rateLimit } from "@/lib/http/rate-limit";
+import { DomainError } from "@/lib/domain/errors";
 import { log } from "@/lib/log";
 import { isProviderError, payments, providerFor } from "@/lib/payments";
 
@@ -9,6 +11,24 @@ export type BankResolveResult =
 
 const INVALID_ACCOUNT_MSG =
   "We couldn't find that account number at the selected bank. Check the bank and 10-digit number.";
+
+const DEFERRED_MESSAGE = "Your account will be confirmed live before your first payout.";
+
+/**
+ * Takes one lookup from today's site-wide budget. The sign-up form is public and a provider may bill each lookup, so
+ * the budget caps the most a stranger can cost. False means the budget is spent: the caller skips the live lookup.
+ */
+export async function takeLookupBudget(): Promise<boolean> {
+  const cap = env().VENDOR_BANK_LOOKUPS_PER_DAY;
+  if (cap <= 0) return false;
+  try {
+    await rateLimit("vbank:daily-budget", cap, 86_400);
+    return true;
+  } catch (err) {
+    if (err instanceof DomainError && err.code === "rate_limited") return false;
+    throw err;
+  }
+}
 
 /**
  * Resolves a vendor's payout bank account at registration time so mistyped or fake account numbers
@@ -29,8 +49,13 @@ export async function resolveVendorBank(bankCode: string, accountNumber: string)
     return {
       status: "skipped",
       accountName: null,
-      message: "Your account will be confirmed live before your first payout.",
+      message: DEFERRED_MESSAGE,
     };
+  }
+
+  if (!(await takeLookupBudget())) {
+    log.info({ bankCode }, "signup bank lookup budget for today is spent; deferring to the pre-payout check");
+    return { status: "skipped", accountName: null, message: DEFERRED_MESSAGE };
   }
 
   try {
@@ -51,7 +76,7 @@ export async function resolveVendorBank(bankCode: string, accountNumber: string)
       return {
         status: "skipped",
         accountName: null,
-        message: "Your account will be confirmed live before your first payout.",
+        message: DEFERRED_MESSAGE,
       };
     }
 
@@ -59,7 +84,7 @@ export async function resolveVendorBank(bankCode: string, accountNumber: string)
     return {
       status: "unavailable",
       accountName: null,
-      message: "Your account will be confirmed live before your first payout.",
+      message: DEFERRED_MESSAGE,
     };
   }
 }

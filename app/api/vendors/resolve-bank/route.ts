@@ -12,6 +12,10 @@ const Body = z.object({
 
 /** POST /api/vendors/resolve-bank — confirms a 10-digit account number at sign-up before registration submits. */
 export const POST = route<z.output<typeof Body>>(
-  { name: "vendors.resolve_bank", input: Body, limits: ({ ip }) => [{ key: `vbank:${ip}`, limit: 15, windowSeconds: 600 }] },
+  { name: "vendors.resolve_bank", input: Body, limits: ({ ip }) => [
+      { key: `vbank:${ip}`, limit: 8, windowSeconds: 600 },
+      { key: `vbank-day:${ip}`, limit: 30, windowSeconds: 86_400 },
+    ],
+  },
   async ({ input }) => ({ body: await resolveVendorBank(input.bankCode, input.accountNumber) }),
 );

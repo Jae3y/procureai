@@ -1,4 +1,5 @@
 import { db, transaction, type Tx } from "@/lib/db";
+import { dailyPayoutCapKobo, payoutsInLastDay } from "./daily-limits";
 import { sellerGetsKobo } from "./fees";
 import type { Payout, PayoutRoute, PayoutStage } from "@/lib/generated/prisma/client";
 import { isProviderError, payments, providerFor, type PaymentProvider, type ProviderError } from "@/lib/payments";
@@ -39,7 +40,7 @@ export type DispatchResult =
   | { kind: "sent"; payout: Payout }
   | { kind: "pending-unknown"; payout: Payout; error: ProviderError }
   | { kind: "failed"; payout: Payout; error: ProviderError }
-  | { kind: "blocked"; reason: "unfunded" | "balance-unavailable" | "vendor-email-missing" | "awaiting-owner-approval" | "safety-hold"; message: string }
+  | { kind: "blocked"; reason: "unfunded" | "balance-unavailable" | "vendor-email-missing" | "awaiting-owner-approval" | "safety-hold" | "daily-limit"; message: string }
   | { kind: "skipped"; reason: string };
 
 /**
@@ -168,6 +169,13 @@ export async function dispatchStage(orderId: string, stage: PayoutStage, cause: 
   const created = await transaction(async (tx) => {
     const order = await lockOrder(tx, orderId);
     if (order.status !== expected) return null; // someone else dispatched while we checked the balance
+    // Kora's daily payout limit. One lock for all orders, so two orders can't both see room and both send.
+    const dailyCap = dailyPayoutCapKobo();
+    if (dailyCap !== null) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('payout-daily-allowance'))`;
+      const used = await payoutsInLastDay(tx);
+      if (used + amountKobo > dailyCap) return { overDailyLimit: dailyCap } as const;
+    }
     const rows: Payout[] = [];
     for (const [i, part] of parts.entries()) {
       rows.push(
@@ -196,6 +204,15 @@ export async function dispatchStage(orderId: string, stage: PayoutStage, cause: 
     return rows;
   });
   if (!created) return { kind: "skipped", reason: "already dispatched" };
+  if (!Array.isArray(created)) {
+    const title = `${STAGE_LABEL[stage]} waiting for today's payout limit`;
+    const message = `${STAGE_LABEL[stage]} will go out as soon as the daily payout limit of ${formatNaira(created.overDailyLimit)} has room. Nothing is wrong with the order.`;
+    // Said once per stage: the background job comes back to this order again and again until there is room.
+    if (!(await db().orderEvent.findFirst({ where: { orderId, title } }))) {
+      await transaction((tx) => orderEvent(tx, orderId, { kind: "info", title, detail: message, amountKobo }));
+    }
+    return { kind: "blocked", reason: "daily-limit", message };
+  }
   return sendParts(created, cause);
 }
 

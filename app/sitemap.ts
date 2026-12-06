@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { allPosts } from "@/lib/blog";
 import { db } from "@/lib/db";
+import { GUIDES } from "@/lib/guides";
 import { log } from "@/lib/log";
 
 const BASE = "https://procureai.com.ng";
@@ -26,6 +27,8 @@ const STATIC: MetadataRoute.Sitemap = [
   { url: `${BASE}/help`, changeFrequency: "monthly", priority: 0.5 },
   { url: `${BASE}/guides/check-a-vendor-before-you-pay`, lastModified: new Date("2026-12-02"), changeFrequency: "monthly", priority: 0.6 },
   ...blogEntries(),
+  { url: `${BASE}/guides`, lastModified: new Date("2026-12-06"), changeFrequency: "weekly", priority: 0.6 },
+  ...GUIDES.map((g) => ({ url: `${BASE}/guides/${g.slug}`, lastModified: new Date(g.modified), changeFrequency: "monthly" as const, priority: 0.6 })),
   { url: `${BASE}/terms`, changeFrequency: "monthly", priority: 0.3 },
   { url: `${BASE}/privacy`, changeFrequency: "monthly", priority: 0.3 },
   { url: `${BASE}/refunds`, changeFrequency: "monthly", priority: 0.3 },

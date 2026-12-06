@@ -24,7 +24,8 @@ const Body = z.object({
   firstName: z.string().trim().min(1, "Enter your first name").max(40),
   lastName: z.string().trim().min(1, "Enter your last name").max(40),
   email: z.string().trim().max(120).pipe(z.email("Enter a valid email")),
-  phone: z.string().trim().min(7, "Enter your phone number").max(20),
+  /** Optional: a buyer doesn't need one to start, and sellers give theirs on the seller form. */
+  phone: z.string().trim().max(20).optional(),
   password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`).max(PASSWORD_MAX),
   intent: z.enum(["BUY", "SELL", "BOTH"], { error: "Tell us how you'll use ProcureAI" }),
   organisation: z.string().trim().max(120).optional(),
@@ -45,12 +46,14 @@ export const POST = route<z.output<typeof Body>>(
     if (age < MIN_FILL_MS || age > MAX_FILL_MS) {
       throw new DomainError("too_fast", "That was quick. Check your details and press the button again.", 400);
     }
-    let phone: string;
-    try {
-      phone = normalizeNigerianPhone(input.phone);
-    } catch (err) {
-      if (err instanceof DomainError) throw new DomainError(err.code, err.userMessage, 400, { issues: [{ path: "phone", message: err.userMessage }] });
-      throw err;
+    let phone: string | null = null;
+    if (input.phone) {
+      try {
+        phone = normalizeNigerianPhone(input.phone);
+      } catch (err) {
+        if (err instanceof DomainError) throw new DomainError(err.code, err.userMessage, 400, { issues: [{ path: "phone", message: err.userMessage }] });
+        throw err;
+      }
     }
     // Cloudflare's token works once. Everything that can refuse the form is checked first, so a refused password
     // or a taken email doesn't spend it and make the next try fail the bot check.
@@ -65,7 +68,7 @@ export const POST = route<z.output<typeof Body>>(
       passwordChecked: true,
       email: input.email,
       password: input.password,
-      phone,
+      ...(phone ? { phone } : {}),
       intent: input.intent,
       ...(input.organisation ? { organisation: input.organisation } : {}),
       ...(input.heardFrom ? { heardFrom: input.heardFrom } : {}),

@@ -65,7 +65,7 @@ const ADVANTAGE_CARDS: readonly AdvantageCard[] = [
     id: "upfront",
     tag: "Paid upfront",
     title: "Get paid before you start work.",
-    body: "30% goes to your account the moment the buyer pays, and 70% is held safely until delivery.",
+    body: "30% goes to your account the moment the buyer pays (10% on your first 3 orders), and the rest is held safely until delivery.",
     accent: true,
   },
   {

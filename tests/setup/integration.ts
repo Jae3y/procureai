@@ -1,5 +1,6 @@
-import { afterAll, beforeEach } from "vitest";
+import { afterAll, afterEach, beforeEach } from "vitest";
 import { db, disconnectDb } from "@/lib/db";
+import { settleAfterResponse } from "@/lib/http/after";
 import { resetEnvCache } from "@/lib/env";
 
 /**
@@ -10,7 +11,13 @@ const KEEP = new Set(["OrderTransitionRule", "_prisma_migrations"]);
 
 let tables: string[] | undefined;
 
+// Background work a test started (a webhook's outbox pass) must finish before the next test's rows appear.
+afterEach(async () => {
+  await settleAfterResponse();
+});
+
 beforeEach(async () => {
+  await settleAfterResponse();
   resetEnvCache();
   if (!tables) {
     const rows = await db().$queryRaw<Array<{ tablename: string }>>`

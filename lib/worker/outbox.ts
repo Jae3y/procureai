@@ -56,11 +56,16 @@ type Claimed = { id: string; eventId: string; attempts: number };
 export async function processOutboxBatch(opts: { limit?: number } = {}): Promise<{ processed: number; retried: number; parked: number }> {
   const workerId = `w_${randomUUID().slice(0, 8)}`;
   const limit = opts.limit ?? 20;
+  // "Due" times are stamped by the app (Prisma fills now() defaults itself, and retries use Date.now() + backoff), so
+  // they are compared with the app's clock too. Comparing them with the database's now() made a row look like it was
+  // from the future whenever the two clocks differed (a database a few milliseconds behind skipped a webhook that
+  // arrived a moment ago, until the next pass). The lock times below are set and read by the database alone.
+  const dueBy = new Date();
   const claimed = await db().$queryRaw<Claimed[]>`
     UPDATE "Outbox" SET "lockedAt" = now(), "lockedBy" = ${workerId}
     WHERE "id" IN (
       SELECT "id" FROM "Outbox"
-      WHERE "doneAt" IS NULL AND "nextAttemptAt" <= now()
+      WHERE "doneAt" IS NULL AND "nextAttemptAt" <= ${dueBy}
         AND ("lockedAt" IS NULL OR "lockedAt" < now() - interval '2 minutes')
       ORDER BY "createdAt"
       LIMIT ${limit}

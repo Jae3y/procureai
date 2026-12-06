@@ -45,7 +45,9 @@ export async function GET(req: Request): Promise<Response> {
       return go(`/login?step=code&next=${encodeURIComponent(saved.next)}`, [clear, loginTicketCookie(account.id), ...signupFlag]);
     }
     const signedIn = await completeLogin(account, { ip: clientIp(req), userAgent: req.headers.get("user-agent") });
-    return go(saved.next, [clear, accountSessionCookie(signedIn), clearLoginTicketCookie(), ...signupFlag]);
+    // Two taps first when we don't yet know what this person came to do (every new Google account).
+    const landing = account.intent ? saved.next : `/welcome?next=${encodeURIComponent(saved.next)}`;
+    return go(landing, [clear, accountSessionCookie(signedIn), clearLoginTicketCookie(), ...signupFlag]);
   } catch (err) {
     if (err instanceof GoogleSignInError) {
       log.warn({ reason: err.reason }, "google sign-in refused");

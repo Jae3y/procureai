@@ -8,6 +8,7 @@ import { payments } from "@/lib/payments";
 import { DomainError, NotFoundError } from "./errors";
 import { BANK_VERIFIED_MAX_KOBO } from "./matching";
 import { MAX_ORDER_KOBO, MAX_PARTS } from "./payout-parts";
+import { assertWithinDailyCollection, dailyPayoutCapKobo } from "./daily-limits";
 import { openPayIn } from "./payin";
 import { latestVerifications } from "./recommend";
 import type { Cause } from "./state";
@@ -48,6 +49,14 @@ export function assertPayableInStages(totalKobo: Kobo, stage1Bp = STANDARD_STAGE
   // A stage bigger than the provider's per-transfer maximum is paid in several transfers (see payout-parts.ts),
   // capped by both ProcureAI's own ceiling and MAX_PARTS × maxPayoutKobo so Stage 2 can never overflow parts.
   const maxStageKobo = BigInt(MAX_PARTS) * maxPayoutKobo;
+  // Kora's daily payout limit: each stage is sent whole, so each must fit inside one day's allowance.
+  const dailyCap = dailyPayoutCapKobo();
+  if (dailyCap !== null && (stage1 > dailyCap || stage2 > dailyCap)) {
+    const byStage1 = (dailyCap * 10_000n) / BigInt(stage1Bp);
+    const byStage2 = (dailyCap * 10_000n) / BigInt(10_000 - stage1Bp);
+    const ceiling = byStage1 < byStage2 ? byStage1 : byStage2;
+    throw new DomainError("order_too_large", `For now ProcureAI can protect orders up to ${formatNaira(ceiling)}. This one is ${formatNaira(totalKobo)}; split it into smaller orders.`, 409);
+  }
   if (totalKobo > MAX_ORDER_KOBO || stage2 > maxStageKobo) {
     const stage2Ceiling = (maxStageKobo * 10_000n) / BigInt(10_000 - stage1Bp);
     const ceiling = stage2Ceiling < MAX_ORDER_KOBO ? stage2Ceiling : MAX_ORDER_KOBO;
@@ -87,6 +96,7 @@ export async function approve(requestId: string, quoteId: string | null, cause: 
     const fees = feesForOrder({ enabled: env().FEES_ENABLED, isDemo: request.isDemo, amountKobo: totalKobo, buyerIsPlus: buyerAccount ? isPlus(buyerAccount) : false, seller });
     // The stages pay out what the vendor receives, so that is what must clear the provider's minimum.
     assertPayableInStages(totalKobo - fees.sellerFeeKobo, stage1Bp);
+    await assertWithinDailyCollection(buyerPaysKobo({ amountKobo: totalKobo, buyerFeeKobo: fees.buyerFeeKobo }));
     order = await transaction(async (tx) => {
       const existing = await tx.order.findUnique({ where: { requestId } });
       if (existing) return existing;

@@ -81,7 +81,10 @@ export const POST = route<z.output<typeof Body>>(
     const account = signedIn ?? (password ? await signUp({ name: created.businessName, email: input.email, password, signupMethod: "vendor", attribution }) : null);
     if (!account) return { status: 201, body: created };
     await Promise.all([
-      db().account.update({ where: { id: account.id }, data: { vendorContactId: created.id } }),
+      db().account.update({
+        where: { id: account.id },
+        data: { vendorContactId: created.id, intent: account.intent === "BUY" ? "BOTH" : (account.intent ?? "SELL") },
+      }),
       db().vendorContact.updateMany({ where: { id: created.id, ownerAccountId: null }, data: { ownerAccountId: account.id } }),
     ]);
     // A new account gets the vendor welcome now that it's linked to the business (a signed-in buyer already had theirs).

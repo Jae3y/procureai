@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import { z } from "zod";
+import { redactForAi } from "./redact";
 import { env } from "@/lib/env";
 import { log } from "@/lib/log";
 
@@ -94,7 +95,7 @@ async function callProviderNow<S extends z.ZodType>(p: Provider, opts: ChatOpts<
     response_format: { type: "json_object" },
     messages: [
       { role: "system", content: opts.system },
-      { role: "user", content: opts.user },
+      { role: "user", content: redactForAi(opts.user) },
     ],
   });
 

@@ -118,7 +118,7 @@ export default async function HelpPage() {
         <FaqGroup id="selling" title="Selling" items={selling} />
         <FaqGroup id="account" title="Your account" items={account} />
         <p className="note">
-          Buying from someone new? Read <Link href="/guides/check-a-vendor-before-you-pay">how to check a vendor before you pay</Link>.
+          Buying from someone new? Read <Link href="/guides/check-a-vendor-before-you-pay">how to check a vendor before you pay</Link>, or browse all the <Link href="/guides">guides</Link>.
         </p>
         <p className="note">
           The full rules are in the <Link href="/terms">terms</Link>, the <Link href="/privacy">privacy policy</Link> and{" "}

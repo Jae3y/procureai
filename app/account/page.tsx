@@ -13,6 +13,8 @@ export const metadata: Metadata = { title: "Your account · ProcureAI" };
 export default async function AccountPage() {
   const account = await pageAccount();
   if (!account) redirect("/login?next=/account");
+  // Accounts that never said what they came to do (Google sign-ups, and the two-step path) are asked once.
+  if (!account.intent && !account.vendorContactId) redirect("/welcome?next=/account");
   const v = await buildAccountView(account);
   return (
     <SiteShell signedIn>
