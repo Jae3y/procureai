@@ -138,7 +138,7 @@ describe("onboarding emails: who gets which", () => {
     expect(vendorText).toContain("QR code");
     expect(vendorText).toContain("nobody can pay to rank above you");
     expect(vendorText).toContain("Founding Vendor badge");
-    expect(vendorText).toContain("no seller fees in your first 6 months");
+    expect(vendorText).toContain("no seller fees for your first 6 months once fees start");
     expect(vendorText).toContain("30%");
     expect(vendorText).not.toContain("side by side");
   });
@@ -159,7 +159,7 @@ describe("onboarding emails: who gets which", () => {
     const [m] = onboardingSent(a.email);
     expect(m?.text).toContain("/vendors/join");
     expect(m?.text).toContain("Founding Vendor badge");
-    expect(m?.text).toContain("no seller fees in their first 6 months");
+    expect(m?.text).toContain("no seller fees for their first 6 months once fees start");
   });
 
   it("a buyer who hasn't posted a request gets one nudge on day 2 to 4, not before and not after", async () => {

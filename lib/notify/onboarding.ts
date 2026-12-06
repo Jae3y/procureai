@@ -151,7 +151,7 @@ export function welcomeDraft(c: OnboardingContext): OnboardingDraft {
           greeting(c),
           `Thank you for registering ${c.business.name}. Putting your business on a new platform is a real decision, and we don't take it lightly.`,
           ...(founding
-            ? [`You're one of the first ${FOUNDING_VENDOR_LIMIT} businesses on ProcureAI. Your Founding Vendor badge stays on your profile for good, and you pay no seller fees in your first 6 months after registering.`]
+            ? [`You're one of the first ${FOUNDING_VENDOR_LIMIT} businesses on ProcureAI. Your Founding Vendor badge stays on your profile for good, and you pay no seller fees for your first 6 months once fees start.`]
             : []),
           "From day one you have a verified public link and QR code to put in your bio and your chats, and nobody can pay to rank above you. When a buyer picks you and their payment is confirmed, 30% goes to your business account straight away so you can buy materials (10% on your first 3 orders). The rest follows when delivery is confirmed.",
           "The next step is to add one product with a clear photo and a price, so buyers browsing the marketplace can find you. Listing is free and takes a few minutes.",
@@ -173,7 +173,7 @@ export function welcomeDraft(c: OnboardingContext): OnboardingDraft {
         greeting(c),
         "Thank you for choosing to sell on ProcureAI. Registering your business is free and takes a few minutes: your business name, what you sell, and the bank account you want to be paid into. We check it against CAC records, or against the name on your bank account if you don't have a CAC number.",
         "Once you're in, you get a verified public link and QR code to share, buyers' requests that match what you sell, and a fair ranking where nobody can pay to appear above you.",
-        ...(c.foundingSpotsLeft > 0 ? [`The first ${FOUNDING_VENDOR_LIMIT} businesses to register also get a permanent Founding Vendor badge and no seller fees in their first 6 months after registering. Spots are limited and going to the first to register.`] : []),
+        ...(c.foundingSpotsLeft > 0 ? [`The first ${FOUNDING_VENDOR_LIMIT} businesses to register also get a permanent Founding Vendor badge and no seller fees for their first 6 months once fees start. Spots are limited and going to the first to register.`] : []),
         ...(c.testMode ? ["Payments are still in test mode, so no real money moves yet. Registering now means you're ready when that changes."] : []),
         "We'd love to have you.",
       ],
