@@ -161,7 +161,7 @@ export function faqJsonLd(items: Array<{ q: string; a: string }>): JsonLd {
   };
 }
 
-export function articleJsonLd(a: { path: string; headline: string; description: string; datePublished: string; dateModified: string }): JsonLd {
+export function articleJsonLd(a: { path: string; headline: string; description: string; datePublished: string; dateModified: string; authorName?: string }): JsonLd {
   return {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -173,7 +173,7 @@ export function articleJsonLd(a: { path: string; headline: string; description: 
     dateModified: lagosDateTime(a.dateModified),
     inLanguage: "en-NG",
     // Spelled out, not just {"@id"}: the full Organization is only on the homepage, and Google reads each page alone.
-    author: { "@type": "Organization", "@id": ORG_ID, name: "ProcureAI", url: SITE_URL },
+    author: a.authorName ? { "@type": "Person", name: a.authorName } : { "@type": "Organization", "@id": ORG_ID, name: "ProcureAI", url: SITE_URL },
     publisher: { "@type": "Organization", "@id": ORG_ID, name: "ProcureAI", url: SITE_URL, logo: { "@type": "ImageObject", url: LOGO_URL, width: 180, height: 180 } },
     image: `${SITE_URL}/opengraph-image`,
   };
