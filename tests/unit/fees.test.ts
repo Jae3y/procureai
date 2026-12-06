@@ -67,6 +67,17 @@ describe("seller fee", () => {
   });
 });
 
+describe("founding seller's free months", () => {
+  it("count from the day fees started when the seller joined before that", () => {
+    const joined = new Date("2026-12-01T00:00:00Z");
+    const started = new Date("2027-03-01T00:00:00Z");
+    expect(foundingFeeHolidayEnds(joined, started).toISOString().slice(0, 10)).toBe("2027-09-01");
+    // Joined after fees started: from sign-up. No start day set: from sign-up.
+    expect(foundingFeeHolidayEnds(new Date("2027-04-10T00:00:00Z"), started).toISOString().slice(0, 10)).toBe("2027-10-10");
+    expect(foundingFeeHolidayEnds(joined).toISOString().slice(0, 10)).toBe("2027-06-01");
+  });
+});
+
 describe("the fees still make money under the worst provider costs we found", () => {
   // Worst case from public figures: collect at 1.5% capped ₦2,000, plus about ₦100 for the two payouts. Unconfirmed; see the plan.
   const cost = (order: number) => {

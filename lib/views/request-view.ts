@@ -1,6 +1,6 @@
 import { payments } from "@/lib/payments";
 import { isPlus } from "@/lib/domain/ai-allowance";
-import { feesForOrder } from "@/lib/domain/fees";
+import { feesForOrder, parseFeesStart } from "@/lib/domain/fees";
 import { FLAG_COPY, type QuoteFlag } from "@/lib/ai/fallback";
 import { inviteTokenFor } from "@/lib/crypto";
 import { directoryFilter } from "@/lib/domain/requests";
@@ -225,7 +225,7 @@ export async function buildRequestView(requestId: string, opts: { includeInvites
   const buyerIsPlus = buyerAccount ? isPlus(buyerAccount) : false;
   const chosenFees =
     chosenQuote?.totalKobo != null
-      ? feesForOrder({ enabled: env().FEES_ENABLED, isDemo: request.isDemo, amountKobo: chosenQuote.totalKobo, buyerIsPlus, seller: chosenVendor?.contact ?? null })
+      ? feesForOrder({ enabled: env().FEES_ENABLED, feesStartedAt: parseFeesStart(env().FEES_STARTED_AT), isDemo: request.isDemo, amountKobo: chosenQuote.totalKobo, buyerIsPlus, seller: chosenVendor?.contact ?? null })
       : null;
   const chosenPays = chosenQuote?.totalKobo != null ? chosenQuote.totalKobo + (chosenFees?.buyerFeeKobo ?? 0n) : null;
   const invitedEvent = events.find((e) => e.title.startsWith("Asked "));

@@ -35,6 +35,8 @@ const EnvSchema = z
     KORA_DAILY_PAYOUT_NAIRA: z.coerce.number().int().min(0).max(100_000_000_000).default(0),
     KORA_MAX_PAYOUT_NAIRA: z.coerce.number().int().min(1_000).max(100_000_000).default(10_000_000),
     DATABASE_URL: z.string().startsWith("postgres"),
+    // These defaults suit local development. Production overrides them (xKiro primary, Google Gemini backup); the
+    // privacy policy in lib/legal.ts names the providers actually in use, so keep the two in step.
     AI_API_KEY: z.string().default(""),
     AI_BASE_URL: z.url().default("https://generativelanguage.googleapis.com/v1beta/openai"),
     AI_MODEL: z.string().min(1).default("gemini-3.8-flash"),
@@ -93,6 +95,11 @@ const EnvSchema = z
      * the updated terms and the lawyer's review are in. Applies to new real purchases only; demos stay free.
      */
     FEES_ENABLED: bool.default(false),
+    /**
+     * The day fees were switched on, as YYYY-MM-DD. Founding sellers' six fee-free months count from this day (or
+     * from their sign-up if that is later). Set it at the same time as FEES_ENABLED; leave empty only while fees are off.
+     */
+    FEES_STARTED_AT: z.string().default("").refine((v) => v === "" || !Number.isNaN(Date.parse(v)), "Use a date like 2027-01-15"),
     /** Vercel Blob (private file storage for photos). Set automatically when a Blob store is connected to the project. */
     BLOB_READ_WRITE_TOKEN: z.string().default(""),
     /** Sentry error reports (free plan is enough). Off until set; looks like https://<key>@o123.ingest.sentry.io/456. */

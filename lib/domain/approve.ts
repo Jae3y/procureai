@@ -1,6 +1,6 @@
 import { db, transaction } from "@/lib/db";
 import { isPlus } from "./ai-allowance";
-import { buyerPaysKobo, feesForOrder } from "./fees";
+import { buyerPaysKobo, feesForOrder, parseFeesStart } from "./fees";
 import { env } from "@/lib/env";
 import type { Order } from "@/lib/generated/prisma/client";
 import { formatNaira, type Kobo, splitStages } from "@/lib/money";
@@ -93,7 +93,7 @@ export async function approve(requestId: string, quoteId: string | null, cause: 
     }
     const buyerAccount = await db().account.findUnique({ where: { buyerId: request.buyerId }, select: { plusUntil: true } });
     const seller = quote.vendor.contactId ? await db().vendorContact.findUnique({ where: { id: quote.vendor.contactId }, select: { foundingNumber: true, registeredAt: true } }) : null;
-    const fees = feesForOrder({ enabled: env().FEES_ENABLED, isDemo: request.isDemo, amountKobo: totalKobo, buyerIsPlus: buyerAccount ? isPlus(buyerAccount) : false, seller });
+    const fees = feesForOrder({ enabled: env().FEES_ENABLED, feesStartedAt: parseFeesStart(env().FEES_STARTED_AT), isDemo: request.isDemo, amountKobo: totalKobo, buyerIsPlus: buyerAccount ? isPlus(buyerAccount) : false, seller });
     // The stages pay out what the vendor receives, so that is what must clear the provider's minimum.
     assertPayableInStages(totalKobo - fees.sellerFeeKobo, stage1Bp);
     await assertWithinDailyCollection(buyerPaysKobo({ amountKobo: totalKobo, buyerFeeKobo: fees.buyerFeeKobo }));
