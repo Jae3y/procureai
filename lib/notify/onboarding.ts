@@ -5,7 +5,7 @@ import type { Account } from "@/lib/generated/prisma/client";
 import type { EmailContent } from "./email-template";
 
 /**
- * Onboarding emails: three per person, written to read like a note from the founder, not a campaign.
+ * Onboarding emails: three per person, written to read like a note from the team, not a campaign.
  *
  *   welcome  right after sign-up (service email): the one thing to do first.
  *   nudge    about 2 days later, ONLY if that first thing hasn't happened yet. Sent once, and it says so.
@@ -55,7 +55,6 @@ export type OnboardingContext = {
   activated: boolean;
   foundingSpotsLeft: number;
   testMode: boolean;
-  founder: string;
   base: string;
 };
 
@@ -83,7 +82,6 @@ export async function onboardingContext(account: Account): Promise<OnboardingCon
     activated,
     foundingSpotsLeft,
     testMode: e.koraMode === "test",
-    founder: e.FOUNDER_FIRST_NAME || "The ProcureAI team",
     base: e.APP_BASE_URL,
   };
 }
@@ -107,6 +105,8 @@ function firstNameOnly(c: Pick<OnboardingContext, "account" | "business">): stri
   return g === "Hello," ? null : g.slice(3, -1);
 }
 
+/** Always from the team, never from one person. */
+const TEAM_SIGNOFF = "The ProcureAI team";
 const TEST_MODE_NOTE = "One honest note: payments on ProcureAI are still in test mode, so you can try the whole thing, but no real money moves yet.";
 
 export function welcomeDraft(c: OnboardingContext): OnboardingDraft {
@@ -115,36 +115,41 @@ export function welcomeDraft(c: OnboardingContext): OnboardingDraft {
     return {
       kind: "onboard_welcome",
       ref: "",
-      subject: name ? `welcome to ProcureAI, ${name}` : "welcome to ProcureAI",
+      subject: name ? `glad you're here, ${name}` : "glad you're here",
       content: {
-        heading: "The one thing to do first",
-        signoff: c.founder,
+        heading: "Welcome to ProcureAI",
+        signoff: TEAM_SIGNOFF,
         paragraphs: [
           greeting(c),
-          "Tell us what you need in one sentence, the way you'd say it to a supplier. Something like: 60 white polo shirts with our logo, delivered to Yaba by next Friday, budget ₦300,000.",
-          "We turn that into a proper request and ask sellers who stock that item for their price, so you can compare quotes on one page instead of chasing people on WhatsApp.",
+          "Thank you for joining us. If you've ever bought for an event, a class or an office, you know how it goes: a dozen WhatsApp chats, prices you can't compare, and a quiet worry about whether the supplier will come through.",
+          "Here is what we do about that. Every seller is checked against CAC records, or against the name on their bank account if they have no CAC number, before you can pay them. Their quotes sit side by side on one page. And you pay in two stages: the seller gets a first part to start work, and the rest is paid when you confirm delivery. It's free to use while we launch.",
+          "To start, tell us what you need in one sentence, the way you'd say it to a supplier. Something like: 60 white polo shirts with our logo, delivered to Yaba by next Friday, budget ₦300,000. We ask sellers who stock it for their price.",
           ...(c.testMode ? [TEST_MODE_NOTE] : []),
+          "We're glad you're here.",
         ],
         button: { label: "Write your request", url: `${c.base}/buy` },
       },
     };
   }
   if (c.business) {
-    const badge = c.business.foundingNumber
-      ? [`Thanks for registering ${c.business.name}. You're Founding Vendor #${c.business.foundingNumber}, one of the first ${FOUNDING_VENDOR_LIMIT} businesses on ProcureAI, and that badge stays on your profile for good.`]
-      : [`Thanks for registering ${c.business.name}.`];
+    const founding = c.business.foundingNumber;
     return {
       kind: "onboard_welcome",
       ref: "",
-      subject: c.business.foundingNumber ? `you're Founding Vendor #${c.business.foundingNumber}` : `welcome to ProcureAI, ${c.business.name}`,
+      subject: founding ? `you're Founding Vendor #${founding}, welcome` : `welcome to ProcureAI, ${c.business.name}`,
       content: {
-        heading: "The one thing to do first",
-        signoff: c.founder,
+        heading: founding ? `Founding Vendor #${founding}` : "Welcome to ProcureAI",
+        signoff: TEAM_SIGNOFF,
         paragraphs: [
           greeting(c),
-          ...badge,
-          "The first thing to do is add one product with a clear photo and a price. Buyers browsing the marketplace find sellers through their products, and it takes a few minutes.",
+          `Thank you for registering ${c.business.name}. Putting your business on a new platform is a real decision, and we don't take it lightly.`,
+          ...(founding
+            ? [`You're one of the first ${FOUNDING_VENDOR_LIMIT} businesses on ProcureAI. Your Founding Vendor badge stays on your profile for good, and you pay no seller fees for your first 6 months once fees start.`]
+            : []),
+          "From day one you have a verified public link and QR code to put in your bio and your chats, and nobody can pay to rank above you. When a buyer picks you and their payment is confirmed, 30% goes to your business account straight away so you can buy materials (10% on your first 3 orders). The rest follows when delivery is confirmed.",
+          "The next step is to add one product with a clear photo and a price, so buyers browsing the marketplace can find you. Listing is free and takes a few minutes.",
           ...(c.testMode ? ["Payments are still in test mode, so no real money moves yet. Having a product up now means you're ready when that changes."] : []),
+          "We're glad you're here.",
         ],
         button: { label: "Add your first product", url: `${c.base}/vendor` },
       },
@@ -153,14 +158,17 @@ export function welcomeDraft(c: OnboardingContext): OnboardingDraft {
   return {
     kind: "onboard_welcome",
     ref: "",
-    subject: name ? `welcome to ProcureAI, ${name}` : "welcome to ProcureAI",
+    subject: name ? `glad you're here, ${name}` : "glad you're here",
     content: {
-      heading: "The one thing to do first",
-      signoff: c.founder,
-        paragraphs: [
+      heading: "Welcome to ProcureAI",
+      signoff: TEAM_SIGNOFF,
+      paragraphs: [
         greeting(c),
-        "Before buyers' requests can reach you, register your business. You'll need your business name, what you sell and the bank account you want to be paid into. We check it against CAC records, or against the name on your bank account if you don't have a CAC number.",
-        ...(c.foundingSpotsLeft > 0 ? [`The first ${FOUNDING_VENDOR_LIMIT} businesses to register get a permanent Founding Vendor badge, and ${c.foundingSpotsLeft} of those are still free.`] : []),
+        "Thank you for choosing to sell on ProcureAI. Registering your business is free and takes a few minutes: your business name, what you sell, and the bank account you want to be paid into. We check it against CAC records, or against the name on your bank account if you don't have a CAC number.",
+        "Once you're in, you get a verified public link and QR code to share, buyers' requests that match what you sell, and a fair ranking where nobody can pay to appear above you.",
+        ...(c.foundingSpotsLeft > 0 ? [`The first ${FOUNDING_VENDOR_LIMIT} businesses to register also get a permanent Founding Vendor badge and no seller fees for their first 6 months once fees start. ${c.foundingSpotsLeft} of those are still free.`] : []),
+        ...(c.testMode ? ["Payments are still in test mode, so no real money moves yet. Registering now means you're ready when that changes."] : []),
+        "We'd love to have you.",
       ],
       button: { label: "Register your business", url: `${c.base}/vendors/join` },
     },
@@ -175,7 +183,7 @@ export function nudgeDraft(c: OnboardingContext): OnboardingDraft {
       subject: "still looking for a supplier?",
       content: {
         heading: "Still looking for a supplier?",
-        signoff: c.founder,
+        signoff: TEAM_SIGNOFF,
         paragraphs: [
           greeting(c),
           "You opened a ProcureAI account a couple of days ago but haven't asked for quotes yet.",
@@ -193,7 +201,7 @@ export function nudgeDraft(c: OnboardingContext): OnboardingDraft {
       subject: `${c.business.name} has no products on ProcureAI yet`,
       content: {
         heading: "Buyers can't find you without a product",
-        signoff: c.founder,
+        signoff: TEAM_SIGNOFF,
         paragraphs: [
           greeting(c),
           `${c.business.name} is registered on ProcureAI, but nothing is listed yet, so buyers browsing the marketplace won't come across you.`,
@@ -210,7 +218,7 @@ export function nudgeDraft(c: OnboardingContext): OnboardingDraft {
     subject: "finish registering your business",
     content: {
       heading: "One form between you and quote requests",
-      signoff: c.founder,
+      signoff: TEAM_SIGNOFF,
         paragraphs: [
         greeting(c),
         "You signed up to sell on ProcureAI but haven't registered your business yet. Until you do, buyers' requests can't reach you.",
@@ -230,7 +238,7 @@ export function tipsDraft(c: OnboardingContext): OnboardingDraft {
       subject: "before you pick a quote",
       content: {
         heading: "The cheapest unit price isn't always the cheapest order",
-        signoff: c.founder,
+        signoff: TEAM_SIGNOFF,
         paragraphs: [
           greeting(c),
           "A short one on choosing between quotes.",
@@ -249,7 +257,7 @@ export function tipsDraft(c: OnboardingContext): OnboardingDraft {
     subject: "getting your first order on ProcureAI",
     content: {
       heading: "Getting your first order",
-      signoff: c.founder,
+      signoff: TEAM_SIGNOFF,
         paragraphs: [
         greeting(c),
         "A short one on getting that first order.",
