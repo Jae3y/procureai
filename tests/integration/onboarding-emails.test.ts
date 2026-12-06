@@ -21,7 +21,7 @@ function setEnv(vars: Record<string, string>) {
 
 beforeEach(() => {
   sent = [];
-  setEnv({ RESEND_API_KEY: "re_test_key", LIFECYCLE_EMAILS: "true", FOUNDER_FIRST_NAME: "" });
+  setEnv({ RESEND_API_KEY: "re_test_key", LIFECYCLE_EMAILS: "true" });
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_url: string, init: { body: string }) => {
@@ -31,7 +31,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  setEnv({ RESEND_API_KEY: "", LIFECYCLE_EMAILS: "false", FOUNDER_FIRST_NAME: "" });
+  setEnv({ RESEND_API_KEY: "", LIFECYCLE_EMAILS: "false" });
   vi.unstubAllGlobals();
 });
 
@@ -102,29 +102,52 @@ describe("onboarding emails: the switch", () => {
 });
 
 describe("onboarding emails: who gets which", () => {
-  it("a new buyer gets the buyer welcome straight away, signed by the team when no founder name is set", async () => {
+  it("a new buyer gets the buyer welcome straight away, signed by the team", async () => {
     const a = await buyer();
     expect(await sendWelcomeNow(a.id)).toBe("sent");
     const [m] = onboardingSent(a.email);
-    expect(m?.subject).toBe("welcome to ProcureAI, Ada");
-    expect(m?.text).toContain("Tell us what you need in one sentence");
+    expect(m?.subject).toBe("glad you're here, Ada");
+    expect(m?.text).toContain("tell us what you need in one sentence");
     expect(m?.text).toContain("/buy");
     expect(m?.text).toContain("The ProcureAI team");
     expect(m?.text).toContain("test mode"); // tests run with a test Kora key
   });
 
-  it("signs with FOUNDER_FIRST_NAME when it is set", async () => {
-    setEnv({ FOUNDER_FIRST_NAME: "Jackson" });
+  it("is always signed by the team, even if someone sets a founder name in the environment", async () => {
+    Object.assign(process.env, { FOUNDER_FIRST_NAME: "Jackson" });
+    resetEnvCache();
     const a = await buyer();
     await sendWelcomeNow(a.id);
-    expect(onboardingSent(a.email)[0]?.text).toContain("\nJackson\n");
+    delete process.env.FOUNDER_FIRST_NAME;
+    const text = onboardingSent(a.email)[0]?.text ?? "";
+    expect(text).toContain("The ProcureAI team");
+    expect(text).not.toContain("Jackson");
+  });
+
+  it("buyers and vendors get different welcomes, each with the perks that are true for them", async () => {
+    const b = await buyer();
+    const { account: v } = await vendor();
+    await sendWelcomeNow(b.id);
+    await sendWelcomeNow(v.id);
+    const buyerText = onboardingSent(b.email)[0]?.text ?? "";
+    const vendorText = onboardingSent(v.email)[0]?.text ?? "";
+    expect(buyerText).toContain("checked against CAC records");
+    expect(buyerText).toContain("side by side");
+    expect(buyerText).toContain("two stages");
+    expect(buyerText).not.toContain("QR code");
+    expect(vendorText).toContain("QR code");
+    expect(vendorText).toContain("nobody can pay to rank above you");
+    expect(vendorText).toContain("Founding Vendor badge");
+    expect(vendorText).toContain("no seller fees in your first 6 months");
+    expect(vendorText).toContain("30%");
+    expect(vendorText).not.toContain("side by side");
   });
 
   it("a registered vendor gets the vendor welcome with their Founding Vendor number, and no 'Hi Bright' from the business name", async () => {
     const { account, contact } = await vendor();
     await sendWelcomeNow(account.id);
     const [m] = onboardingSent(account.email);
-    expect(m?.subject).toBe(`you're Founding Vendor #${contact.foundingNumber}`);
+    expect(m?.subject).toBe(`you're Founding Vendor #${contact.foundingNumber}, welcome`);
     expect(m?.text).toContain("add one product");
     expect(m?.text).toContain("Hello,");
     expect(m?.text).not.toContain("Hi Bright");
@@ -136,6 +159,7 @@ describe("onboarding emails: who gets which", () => {
     const [m] = onboardingSent(a.email);
     expect(m?.text).toContain("/vendors/join");
     expect(m?.text).toContain("Founding Vendor badge");
+    expect(m?.text).toContain("no seller fees in their first 6 months");
   });
 
   it("a buyer who hasn't posted a request gets one nudge on day 2 to 4, not before and not after", async () => {
@@ -203,6 +227,40 @@ describe("onboarding emails: who gets which", () => {
   });
 });
 
+describe("onboarding emails: payment mode and intent", () => {
+  it("says 'test mode' by the provider that takes payments: a live Paystack key means no test-mode line, even with a Kora test key", async () => {
+    const a = await buyer();
+    const keys = { PAYMENT_PROVIDER: "paystack", PAYSTACK_SECRET_KEY: "sk_live_abc123", PAYSTACK_PUBLIC_KEY: "pk_live_abc123", DEMO_MODE: "false", ADMIN_TOKEN: "x".repeat(32) };
+    const before = Object.fromEntries(Object.keys(keys).map((k) => [k, process.env[k]]));
+    try {
+      Object.assign(process.env, keys);
+      resetEnvCache();
+      await sendWelcomeNow(a.id);
+    } finally {
+      for (const [k, v] of Object.entries(before)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      resetEnvCache();
+    }
+    expect(onboardingSent(a.email)[0]?.text ?? "").not.toContain("no real money moves");
+  });
+
+  it("someone who ticked 'both' gets the buyer welcome plus the way to register a business", async () => {
+    const a = await buyer({ intent: "BOTH" });
+    await sendWelcomeNow(a.id);
+    const text = onboardingSent(a.email)[0]?.text ?? "";
+    expect(text).toContain("/buy");
+    expect(text).toContain("/vendors/join");
+  });
+
+  it("never states a count of remaining Founding Vendor spots, which can change before the email is read", async () => {
+    const a = await buyer({ intent: "SELL" });
+    await sendWelcomeNow(a.id);
+    expect(onboardingSent(a.email)[0]?.text ?? "").not.toMatch(/\d+ of those are still free/);
+  });
+});
+
 describe("onboarding emails: unsubscribe", () => {
   it("every nudge and tip carries a one-click unsubscribe, and using it stops the rest of the sequence", async () => {
     const a = await buyer({ ageDays: 3, consent: true });
@@ -254,7 +312,7 @@ describe("onboarding emails: never twice", () => {
 });
 
 describe("onboarding emails: the words", () => {
-  const base = { account: { id: "a", name: "Ada Obi", signupMethod: "email" }, activated: false, founder: "Jackson", base: "https://procureai.com.ng" } as const;
+  const base = { account: { id: "a", name: "Ada Obi", signupMethod: "email", intent: null }, activated: false, base: "https://procureai.com.ng" } as const;
   const contexts: OnboardingContext[] = [];
   for (const testMode of [true, false]) {
     contexts.push({ ...base, audience: "buyer", business: null, foundingSpotsLeft: 0, testMode });

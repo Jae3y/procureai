@@ -66,8 +66,6 @@ const EnvSchema = z
      * Off by default; while off, the older single welcome email is sent instead. Needs RESEND_API_KEY too.
      */
     LIFECYCLE_EMAILS: bool.default(false),
-    /** First name the onboarding emails are signed with. Empty = "The ProcureAI team". */
-    FOUNDER_FIRST_NAME: z.string().trim().max(40).default(""),
     /** The owner's account email: failed payouts, disputes and deletion requests are sent there. */
     OPS_ALERT_EMAIL: z.string().default(""),
     /** "Continue with Google": the OAuth client from Google Cloud. The button is hidden until both are set. */
