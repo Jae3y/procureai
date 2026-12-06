@@ -110,10 +110,15 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ENTITIES[c] ?? c);
 }
 
+/** The character for a numeric reference, or null when it isn't a valid code point (left as written, never thrown on). */
+function codePoint(n: number): string | null {
+  return Number.isInteger(n) && n >= 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : null;
+}
+
 function decodeEntities(text: string): string {
   return text
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (m, n: string) => codePoint(Number(n)) ?? m)
+    .replace(/&#x([0-9a-f]+);/gi, (m, n: string) => codePoint(parseInt(n, 16)) ?? m)
     .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, n: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " })[n] ?? "");
 }
 
@@ -129,7 +134,8 @@ export function htmlToText(html: string): string {
 function safeHref(href: string): string | null {
   const h = href.trim();
   if (/^(https?:\/\/|mailto:)/i.test(h)) return h;
-  if (h.startsWith("/") && !h.startsWith("//")) return h;
+  // A backslash after the slash is read by browsers as "//", which would leave the site.
+  if (h.startsWith("/") && !h.startsWith("//") && !h.includes("\\")) return h;
   if (h.startsWith("#")) return h;
   return null;
 }
@@ -175,8 +181,9 @@ function makeMarked(): Marked {
         return `<a href="${escapeHtml(href)}"${title}${external ? ' rel="noopener"' : ""}>${inner}</a>`;
       },
       image(token: Tokens.Image) {
+        // Only images on this site: the page's Content-Security-Policy blocks other hosts, which would show a broken image.
         const href = safeHref(token.href);
-        if (!href || href.startsWith("#") || href.startsWith("mailto:")) return escapeHtml(token.text);
+        if (!href || !href.startsWith("/")) return escapeHtml(token.text);
         const title = token.title ? ` title="${escapeHtml(token.title)}"` : "";
         return `<img src="${escapeHtml(href)}" alt="${escapeHtml(token.text)}"${title} loading="lazy">`;
       },
@@ -238,7 +245,7 @@ export function renderMarkdown(body: string): { html: string; faq: BlogFaq[] } {
 
 /** Parses one post file. `file` is the name used in error messages, e.g. "content/blog/my-post.md". */
 export function parsePost(fileName: string, source: string, file = `content/blog/${fileName}`): BlogPost {
-  const slug = fileName.replace(/\.md$/i, "");
+  const slug = fileName.replace(/\.md$/, "");
   if (!SLUG_RE.test(slug)) {
     throw new BlogContractError(
       `${file}: the file name becomes the post's address, so it may only use lowercase letters, digits and single hyphens (for example "pay-a-vendor-safely.md").`,
@@ -259,14 +266,18 @@ export function parsePost(fileName: string, source: string, file = `content/blog
 
 /** Newest first; posts on the same day by title, so the order never depends on the file system. */
 export function sortPosts(posts: BlogPost[]): BlogPost[] {
-  return [...posts].sort((a, b) => (a.date === b.date ? a.title.localeCompare(b.title) : a.date < b.date ? 1 : -1));
+  return [...posts].sort((a, b) => (a.date === b.date ? a.title.localeCompare(b.title) || (a.slug < b.slug ? -1 : 1) : a.date < b.date ? 1 : -1));
 }
 
 /** Every post in a folder (only *.md files; a missing folder is an empty blog). Throws on the first broken post. */
 export function readPosts(dir: string = BLOG_DIR): BlogPost[] {
   let names: string[];
   try {
-    names = readdirSync(/* turbopackIgnore: true */ dir).filter((n) => n.toLowerCase().endsWith(".md"));
+    const all = readdirSync(/* turbopackIgnore: true */ dir);
+    // ".MD" would pass here but be missing from the deployed bundle (its file match is lowercase), so it is refused outright.
+    const odd = all.find((n) => /.md$/i.test(n) && !n.endsWith(".md"));
+    if (odd) throw new BlogContractError(`content/blog/${odd}: the file extension must be lowercase ".md".`);
+    names = all.filter((n) => n.endsWith(".md"));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw err;

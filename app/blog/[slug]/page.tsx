@@ -32,7 +32,7 @@ export default async function BlogPost({ params }: Props) {
     <SiteShell signedIn={signedIn}>
       <JsonLd
         data={[
-          articleJsonLd({ path, headline: post.title, description: post.description, datePublished: post.date, dateModified: post.date }),
+          articleJsonLd({ path, headline: post.title, description: post.description, datePublished: post.date, dateModified: post.date, ...(post.author ? { authorName: post.author } : {}) }),
           breadcrumbJsonLd([
             { name: "Blog", path: "/blog" },
             { name: post.title, path },

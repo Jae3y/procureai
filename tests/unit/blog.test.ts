@@ -91,6 +91,12 @@ describe("blog post contract", () => {
     expect(() => parsePost("My Post.md", FIXTURE)).toThrow(/file name/);
   });
 
+  it("breaks ties between same-day, same-title posts by slug", () => {
+    const a = parsePost("b.md", "---\ntitle: Same\ndate: 2026-01-01\n---\nx");
+    const b = parsePost("a.md", "---\ntitle: Same\ndate: 2026-01-01\n---\nx");
+    expect(sortPosts([a, b]).map((p) => p.slug)).toEqual(["a", "b"]);
+  });
+
   it("sorts newest first", () => {
     const a = parsePost("a.md", "---\ntitle: A\ndate: 2026-01-01\n---\nx");
     const b = parsePost("b.md", "---\ntitle: B\ndate: 2026-03-01\n---\nx");
@@ -112,6 +118,18 @@ describe("blog markdown safety", () => {
     expect(html).toContain('<a href="/help">here</a>');
   });
 
+  it("refuses links that leave the site through a backslash, and off-site images", () => {
+    const { html } = renderMarkdown("[x](/\\evil.example) ![pic](https://cdn.example/a.png) ![ok](/images/a.png)");
+    expect(html).not.toContain("evil.example");
+    expect(html).not.toContain("cdn.example");
+    expect(html).toContain('src="/images/a.png"');
+  });
+
+  it("copes with out-of-range character references", () => {
+    const src = "---\ntitle: T\ndate: 2026-01-02\n---\n## Heading &#99999999999;\n\nBody &#xD800; text.";
+    expect(() => parsePost("a.md", src)).not.toThrow();
+  });
+
   it("never renders a second H1", () => {
     expect(renderMarkdown("# Title in body\n\ntext").html).toContain("<h2");
     expect(renderMarkdown("# Title in body\n\ntext").html).not.toContain("<h1");
@@ -129,6 +147,16 @@ describe("readPosts", () => {
     try {
       writeFileSync(path.join(dir, ".gitkeep"), "");
       expect(readPosts(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("refuses an uppercase extension instead of skipping it", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "blog-ext-"));
+    try {
+      writeFileSync(path.join(dir, "post.MD"), FIXTURE);
+      expect(() => readPosts(dir)).toThrow(/lowercase/);
     } finally {
       rmSync(dir, { recursive: true });
     }
