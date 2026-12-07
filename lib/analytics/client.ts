@@ -63,6 +63,7 @@ export function startAnalytics(userId: string | null): Promise<PostHog | null> {
     // The visitor may have withdrawn while posthog-js was still loading: look again before turning anything on.
     if (!p || parseConsent(document.cookie) !== "granted") return null;
     p.opt_in_capturing(); // also after a withdrawal and a later re-accept
+    flushSteps(p);
     if (userId && identifiedAs !== userId) {
       p.identify(userId);
       identifiedAs = userId;
@@ -78,9 +79,17 @@ export function capturePageview(): void {
   ph?.capture("$pageview");
 }
 
+/** Funnel steps that happened before PostHog finished starting (a form's first screen shows as the page loads). */
+const waiting: Array<[string, Record<string, string | number | boolean>]> = [];
+
 /** A funnel step (which screen of a form a visitor reached). Fixed names and plain values only; goes through the same cleaning as pageviews. */
 export function captureStep(event: string, props: Record<string, string | number | boolean>): void {
-  ph?.capture(event, props);
+  if (ph) ph.capture(event, props);
+  else if (waiting.length < 20) waiting.push([event, props]); // sent as soon as startAnalytics has opted the visitor in
+}
+
+function flushSteps(p: PostHog): void {
+  for (const [event, props] of waiting.splice(0)) p.capture(event, props);
 }
 
 /** The visitor took consent back: stop sending and forget this browser. */
@@ -90,6 +99,7 @@ export function stopAnalytics(): void {
     p?.opt_out_capturing();
     p?.reset();
   };
+  waiting.length = 0;
   if (ph) off(ph);
   else void started?.then(off); // still loading: switch it off the moment it exists
 }
