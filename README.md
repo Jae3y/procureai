@@ -115,6 +115,10 @@ Optional: `RESEND_API_KEY` (and `EMAIL_FROM`) turns on email for password resets
 notifications stay in the app and the reset screen says to contact support.
 `EMAIL_REPLY_TO` (optional) is sent as the Reply-To on every email, so replies reach a mailbox someone reads instead of the sending address.
 
+## Analytics and error monitoring
+
+PostHog (pageviews and the sign-up → request → order → payment funnel) and Sentry (errors) are optional and consent-gated; both are inert until `NEXT_PUBLIC_POSTHOG_KEY` / `NEXT_PUBLIC_SENTRY_DSN` are set. Variables, events and privacy rules: [docs/ANALYTICS.md](docs/ANALYTICS.md).
+
 ## Blog
 
 Posts are markdown files in `content/blog/<slug>.md` with this front matter (title and date are required; the body has no H1):

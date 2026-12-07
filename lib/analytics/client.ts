@@ -1,0 +1,77 @@
+import type { CaptureResult, PostHog } from "posthog-js";
+import { attributionFromLanding } from "@/lib/attribution";
+import { posthogHost, posthogKey } from "./consent";
+import { sanitizeProperties } from "./redact";
+
+/**
+ * The browser side of PostHog. This module is only ever loaded with a dynamic import() after the visitor has accepted
+ * analytics, so posthog-js is not even downloaded for anyone who has not. Pageviews only: no autocapture, no
+ * session replay, no surveys, no heatmaps, no feature-flag calls. The business events (sign-ups, requests, orders,
+ * payments) come from the server (lib/analytics/sweep.ts), keyed by the same internal user id.
+ */
+
+let ph: PostHog | null = null;
+let started: Promise<PostHog | null> | null = null;
+
+/** Strips query strings, fragments, tokens and anything personal from an event before it leaves the browser. */
+export function beforeSend(cr: CaptureResult | null): CaptureResult | null {
+  if (!cr) return cr;
+  return { ...cr, properties: sanitizeProperties(cr.properties) as CaptureResult["properties"], ...(cr.$set ? { $set: undefined } : {}), ...(cr.$set_once ? { $set_once: undefined } : {}) };
+}
+
+export const POSTHOG_CONFIG = {
+  autocapture: false,
+  capture_pageview: false, // sent by hand on each route change, below
+  capture_pageleave: false,
+  disable_session_recording: true,
+  disable_surveys: true,
+  disable_web_experiments: true,
+  capture_dead_clicks: false,
+  capture_exceptions: false,
+  advanced_disable_flags: true,
+  person_profiles: "identified_only",
+  respect_dnt: true,
+  mask_personal_data_properties: true,
+  persistence: "localStorage+cookie",
+} as const;
+
+/** Starts PostHog (once). Resolves to null, doing nothing, when no key is configured. */
+export function startAnalytics(userId: string | null): Promise<PostHog | null> {
+  const key = posthogKey();
+  if (!key) return Promise.resolve(null);
+  started ??= import("posthog-js")
+    .then(({ default: posthog }) => {
+      posthog.init(key, { ...POSTHOG_CONFIG, api_host: posthogHost(), before_send: beforeSend });
+      ph = posthog;
+      // First touch: where this visitor came from, kept once for the life of the browser profile.
+      const touch = attributionFromLanding(new URL(window.location.href), document.referrer || null, window.location.host);
+      if (touch) {
+        posthog.register_once({
+          ...(touch.utmSource ? { utm_source: touch.utmSource } : {}),
+          ...(touch.utmMedium ? { utm_medium: touch.utmMedium } : {}),
+          ...(touch.utmCampaign ? { utm_campaign: touch.utmCampaign } : {}),
+          ...(touch.utmContent ? { utm_content: touch.utmContent } : {}),
+          ...(touch.ref ? { ref: touch.ref } : {}),
+        });
+      }
+      return posthog;
+    })
+    .catch(() => null);
+  return started.then((p) => {
+    // Identify by the internal id only; a visitor who signs in later is merged with their earlier pageviews.
+    p?.opt_in_capturing(); // also after a withdrawal and a later re-accept
+    if (p && userId && p.get_distinct_id() !== userId) p.identify(userId);
+    return p;
+  });
+}
+
+export function capturePageview(): void {
+  ph?.capture("$pageview");
+}
+
+/** The visitor took consent back: stop sending and forget this browser. */
+export function stopAnalytics(): void {
+  if (!ph) return;
+  ph.opt_out_capturing();
+  ph.reset();
+}

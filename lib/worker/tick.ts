@@ -1,3 +1,4 @@
+import { sweepAnalytics } from "@/lib/analytics/sweep";
 import { log } from "@/lib/log";
 import { runLifecycle } from "@/lib/notify/lifecycle";
 import { flushNotificationEmails } from "@/lib/notify/notifications";
@@ -21,6 +22,7 @@ export type TickReport = {
   lifecycle: Awaited<ReturnType<typeof runLifecycle>>;
   photos: Awaited<ReturnType<typeof moveDbPhotosToStorage>>;
   housekeeping: Awaited<ReturnType<typeof pruneHousekeeping>>;
+  analytics: Awaited<ReturnType<typeof sweepAnalytics>>;
 };
 
 export function tick(): Promise<TickReport> {
@@ -44,10 +46,15 @@ export function tick(): Promise<TickReport> {
         log.error({ err }, "housekeeping cleanup failed; next pass retries");
         return { rateLimits: 0, idempotencyKeys: 0, accountTokens: 0 };
       });
+      // Product analytics last of all and never fatal: a PostHog problem must not hold up the money work above.
+      const analytics = await sweepAnalytics().catch((err: unknown) => {
+        log.warn({ err: String(err) }, "analytics sweep failed; next pass retries");
+        return { sent: 0, skipped: null } as Awaited<ReturnType<typeof sweepAnalytics>>;
+      });
       if (outbox.processed || outbox.retried || outbox.parked || poll.charges || poll.payouts || poll.refunds || poll.healed || poll.errors || emails.sent || emails.failed) {
         log.info({ outbox, poll, emails }, "tick");
       }
-      return { outbox, poll, emails, lifecycle, photos, housekeeping };
+      return { outbox, poll, emails, lifecycle, photos, housekeeping, analytics };
     } finally {
       running = null;
     }

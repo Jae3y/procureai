@@ -697,3 +697,11 @@ main:focus { outline: none; }
 .chip:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .flow-sub { margin: 0 0 4px; font: 600 clamp(20px, 4vw, 24px)/1.2 var(--font-display); letter-spacing: -0.02em; outline: none; }
 .flow-q { margin: 0 0 10px; font: 500 15px/1.3 var(--font-body); color: var(--muted); }
+
+/* Analytics consent banner */
+.consent-banner { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 70; max-width: 640px; margin: 0 auto; padding: 16px 18px; border: 1px solid var(--ink); border-radius: 12px; background: var(--surface); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; font: 400 14px/1.45 var(--font-body); }
+.consent-banner p { margin: 0; flex: 1 1 260px; }
+.consent-actions { display: flex; gap: 10px; }
+.consent-actions .btn-2 { padding: 10px 20px; min-height: 40px; font-size: 15px; }
+.consent-accept { background: var(--ink); color: var(--paper); }
+.link-button { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }

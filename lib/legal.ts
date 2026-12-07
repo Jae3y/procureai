@@ -93,7 +93,7 @@ export const PRIVACY: LegalSection[] = [
     paragraphs: [
       "Our payment processor, Kora (Korapay), to verify businesses and move money.",
       "Our AI providers — xKiro (primary) and Google (Gemini, backup) — receive the text of purchase requests and vendor replies so they can read them. xKiro passes that text on to the AI model company that writes the answer; it says it does not keep the content of requests in normal use, except a copy of a failed request for about 12 hours to find the fault. Before any text is sent, we remove long numbers (such as bank account numbers), phone numbers and email addresses from it. They never receive passwords. When our Google free-tier backup is used, Google may use that text to improve its products.",
-      "Vercel hosts the website, Neon stores the database, and Resend sends our emails. Cloudflare runs the security check on the sign-up form and sees your device's network address while it does. Sentry receives technical reports when something on the site breaks: what failed and where, never your password, bank details or messages. Google Analytics 4 (when enabled) receives aggregate page visit and sign-up counts with IP anonymisation — never your password, bank details, or order messages.",
+      "Vercel hosts the website, Neon stores the database, and Resend sends our emails. Cloudflare runs the security check on the sign-up form and sees your device's network address while it does. Sentry receives technical reports when something on the site breaks: what failed and where, never your password, bank details or messages. Google Analytics 4 and PostHog (when enabled, and only if you accept analytics cookies) receive page visit counts, and PostHog also receives the steps of using ProcureAI (signing up, posting a request, a vendor quote, an order, a payment) tied to an internal account number, never your name, email, phone number, address, bank details, order contents, password or messages. We do not record your screen.",
       "A buyer sees the business details of vendors who quote; a vendor sees the request and, once chosen, the buyer's messages. The shareable record shows what was bought and the payment trail, not bank account numbers.",
     ],
   },
@@ -107,7 +107,7 @@ export const PRIVACY: LegalSection[] = [
     heading: "Cookies",
     paragraphs: [
       "Essential cookies: one that keeps you signed in, one that remembers a demo purchase, and short-lived ones used during sign-in and Google sign-in.",
-      "Measurement cookies: a first-party cookie (pai_ft, kept for 30 days) remembers which campaign tag, referral code, or referring website brought you to ProcureAI (never a full URL) so we can see how new accounts found us, and a short-lived flag (pai_signup) counts completed sign-ups. When Google Analytics 4 is enabled, it sets its own analytics cookies with IP anonymisation. We don't run third-party ads or sell your browsing history.",
+      "Measurement cookies: a first-party cookie (pai_ft, kept for 30 days) remembers which campaign tag, referral code, or referring website brought you to ProcureAI (never a full URL) so we can see how new accounts found us, and a short-lived flag (pai_signup) counts completed sign-ups. Analytics cookies (Google Analytics 4 and PostHog, when enabled) are set only after you press Accept on the banner; your choice is kept in a first-party cookie (pai_consent, 180 days) and you can change it any time from \"Cookie choices\" in the page footer. We don't run third-party ads or sell your browsing history.",
     ],
   },
   {

@@ -1,3 +1,4 @@
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 
 /**
@@ -8,6 +9,8 @@ const NON_PAGE_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none
 
 const config: NextConfig = {
   reactStrictMode: true,
+  // The git commit, so browser errors are tagged with the release that produced them.
+  env: { NEXT_PUBLIC_GIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA ?? "" },
   poweredByHeader: false,
   // Recorded identity fixtures are read from disk at runtime (SIMULATE_IDENTITY); ship them with the server.
   outputFileTracingIncludes: {
@@ -59,4 +62,15 @@ const config: NextConfig = {
   },
 };
 
-export default config;
+/**
+ * Sentry's build step. Without SENTRY_AUTH_TOKEN it uploads nothing (no source maps, no release call) and the build is
+ * unchanged; with it (plus SENTRY_ORG / SENTRY_PROJECT) the stack traces in Sentry are readable.
+ */
+export default withSentryConfig(config, {
+  silent: !process.env.CI,
+  telemetry: false,
+  ...(process.env.SENTRY_ORG ? { org: process.env.SENTRY_ORG } : {}),
+  ...(process.env.SENTRY_PROJECT ? { project: process.env.SENTRY_PROJECT } : {}),
+  ...(process.env.SENTRY_AUTH_TOKEN ? { authToken: process.env.SENTRY_AUTH_TOKEN } : { sourcemaps: { disable: true } }),
+  ...(process.env.VERCEL_GIT_COMMIT_SHA ? { release: { name: process.env.VERCEL_GIT_COMMIT_SHA } } : {}),
+});
