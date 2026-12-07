@@ -1,5 +1,6 @@
 "use client";
 
+import { trackStep } from "@/lib/analytics/steps";
 import Link from "next/link";
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { useAction, type ActionError } from "./hooks";
@@ -353,6 +354,9 @@ export function SignupForm({ next, google = false, turnstileSiteKey = "" }: { ne
     }
   }, [errorStep, step, send.error]);
 
+  useEffect(() => {
+    trackStep("signup_step", { step });
+  }, [step]);
   useEffect(() => {
     heading.current?.focus();
   }, [step]);

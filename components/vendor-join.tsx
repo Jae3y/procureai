@@ -1,5 +1,6 @@
 "use client";
 
+import { trackStep } from "@/lib/analytics/steps";
 import { useEffect, useRef, useState } from "react";
 import { useAction } from "./hooks";
 import { HeardFromQuestion, heardFromBody } from "./heard-from";
@@ -429,6 +430,9 @@ export function VendorJoin({
     }
   }, [errorStep, step, send.error]);
   useEffect(() => {
+    trackStep("seller_step", { step });
+  }, [step]);
+  useEffect(() => {
     heading.current?.focus();
   }, [step]);
   const go = (to: 0 | 1 | 2) => {
@@ -444,6 +448,7 @@ export function VendorJoin({
         setDone({ id: r.data.id, name: r.data.businessName });
         // Stays on this page, so the layout's listener wouldn't see the new account until the next one. Signed out with a
         // password, this request opened an account, so the event goes even if a replayed reply carried no cookie.
+        trackStep("seller_registered", { payout_given: Boolean(f.bankCode.trim() && f.accountNumber.trim()), cac_given: Boolean(f.rcNumber.trim()) });
         fireSignUpEvent(!signedInEmail && password ? "email" : undefined);
       }
     });
