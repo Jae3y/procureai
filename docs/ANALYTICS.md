@@ -7,7 +7,7 @@ Both are **off until their environment variables are set**. With nothing set the
 | Variable | Needed for | Notes |
 | --- | --- | --- |
 | `NEXT_PUBLIC_POSTHOG_KEY` | PostHog | The project API key (`phc_…`). Public by design. One key switches on both the browser pageviews and the server events. |
-| `NEXT_PUBLIC_POSTHOG_HOST` | PostHog | Optional. Defaults to `https://us.i.posthog.com`. Use `https://eu.i.posthog.com` for an EU project. |
+| `NEXT_PUBLIC_POSTHOG_HOST` | PostHog | Optional. Defaults to `https://eu.i.posthog.com` (the EU cloud, where our project lives). Use `https://us.i.posthog.com` only for a US project. |
 | `NEXT_PUBLIC_SENTRY_DSN` | Sentry in the browser | The DSN (`https://…@o….ingest.sentry.io/…`). Public by design. |
 | `SENTRY_DSN` | Sentry on the server | Same DSN. Already used by the existing reporter in `lib/notify/sentry.ts`; the new SDK reuses it. |
 | `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Readable stack traces | Optional. Only at build time, to upload source maps. Keep the token secret (not `NEXT_PUBLIC_`). Without it the build uploads nothing. |

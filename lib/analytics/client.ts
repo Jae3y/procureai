@@ -1,6 +1,6 @@
 import type { CaptureResult, PostHog } from "posthog-js";
 import { attributionFromLanding } from "@/lib/attribution";
-import { parseConsent, posthogHost, posthogKey } from "./consent";
+import { parseConsent, posthogHost, posthogKey, posthogUiHost } from "./consent";
 import { sanitizeProperties } from "./redact";
 
 /**
@@ -42,7 +42,7 @@ export function startAnalytics(userId: string | null): Promise<PostHog | null> {
   if (!key) return Promise.resolve(null);
   started ??= import("posthog-js")
     .then(({ default: posthog }) => {
-      posthog.init(key, { ...POSTHOG_CONFIG, api_host: posthogHost(), before_send: beforeSend });
+      posthog.init(key, { ...POSTHOG_CONFIG, api_host: posthogHost(), ui_host: posthogUiHost(), before_send: beforeSend });
       ph = posthog;
       // First touch: where this visitor came from, kept once for the life of the browser profile.
       const touch = attributionFromLanding(new URL(window.location.href), document.referrer || null, window.location.host);
