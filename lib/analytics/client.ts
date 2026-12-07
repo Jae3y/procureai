@@ -1,6 +1,6 @@
 import type { CaptureResult, PostHog } from "posthog-js";
 import { attributionFromLanding } from "@/lib/attribution";
-import { posthogHost, posthogKey } from "./consent";
+import { parseConsent, posthogHost, posthogKey } from "./consent";
 import { sanitizeProperties } from "./redact";
 
 /**
@@ -12,6 +12,7 @@ import { sanitizeProperties } from "./redact";
 
 let ph: PostHog | null = null;
 let started: Promise<PostHog | null> | null = null;
+let identifiedAs: string | null = null;
 
 /** Strips query strings, fragments, tokens and anything personal from an event before it leaves the browser. */
 export function beforeSend(cr: CaptureResult | null): CaptureResult | null {
@@ -59,8 +60,16 @@ export function startAnalytics(userId: string | null): Promise<PostHog | null> {
     .catch(() => null);
   return started.then((p) => {
     // Identify by the internal id only; a visitor who signs in later is merged with their earlier pageviews.
-    p?.opt_in_capturing(); // also after a withdrawal and a later re-accept
-    if (p && userId && p.get_distinct_id() !== userId) p.identify(userId);
+    // The visitor may have withdrawn while posthog-js was still loading: look again before turning anything on.
+    if (!p || parseConsent(document.cookie) !== "granted") return null;
+    p.opt_in_capturing(); // also after a withdrawal and a later re-accept
+    if (userId && identifiedAs !== userId) {
+      p.identify(userId);
+      identifiedAs = userId;
+    } else if (!userId && identifiedAs) {
+      p.reset(); // signed out: later pageviews must not carry the previous account
+      identifiedAs = null;
+    }
     return p;
   });
 }
@@ -71,7 +80,11 @@ export function capturePageview(): void {
 
 /** The visitor took consent back: stop sending and forget this browser. */
 export function stopAnalytics(): void {
-  if (!ph) return;
-  ph.opt_out_capturing();
-  ph.reset();
+  identifiedAs = null;
+  const off = (p: PostHog | null) => {
+    p?.opt_out_capturing();
+    p?.reset();
+  };
+  if (ph) off(ph);
+  else void started?.then(off); // still loading: switch it off the moment it exists
 }

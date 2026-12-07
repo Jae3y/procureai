@@ -21,7 +21,8 @@ export async function captureBatch(payloads: readonly CapturePayload[], fetchImp
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         api_key: key,
-        batch: payloads.map((p) => ({ event: p.event, distinct_id: p.distinct_id, uuid: p.uuid, timestamp: p.timestamp, properties: p.properties })),
+        // distinct_id is given both at the top and inside properties: PostHog reads either.
+        batch: payloads.map((p) => ({ event: p.event, distinct_id: p.distinct_id, uuid: p.uuid, timestamp: p.timestamp, properties: { ...p.properties, distinct_id: p.distinct_id } })),
       }),
       signal: AbortSignal.timeout(8_000),
     });

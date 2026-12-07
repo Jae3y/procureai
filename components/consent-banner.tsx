@@ -7,6 +7,12 @@ import { CONSENT_EVENT, consentCookie, parseConsent } from "@/lib/analytics/cons
 
 function choose(choice: "granted" | "denied"): void {
   document.cookie = consentCookie(choice, window.location.protocol === "https:");
+  const ga = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+  if (ga) {
+    // A GA tag that is already on the page keeps running unless told to stop.
+    (window as unknown as Record<string, unknown>)[`ga-disable-${ga}`] = choice === "denied";
+    window.gtag?.("consent", "update", { analytics_storage: choice });
+  }
   window.dispatchEvent(new Event(CONSENT_EVENT));
 }
 
