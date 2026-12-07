@@ -78,6 +78,11 @@ export function capturePageview(): void {
   ph?.capture("$pageview");
 }
 
+/** A funnel step (which screen of a form a visitor reached). Fixed names and plain values only; goes through the same cleaning as pageviews. */
+export function captureStep(event: string, props: Record<string, string | number | boolean>): void {
+  ph?.capture(event, props);
+}
+
 /** The visitor took consent back: stop sending and forget this browser. */
 export function stopAnalytics(): void {
   identifiedAs = null;

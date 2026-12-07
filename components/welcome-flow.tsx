@@ -1,5 +1,6 @@
 "use client";
 
+import { trackStep } from "@/lib/analytics/steps";
 import { useEffect, useRef, useState } from "react";
 import { useAction } from "./hooks";
 import { Spinner } from "./ui";
@@ -19,11 +20,15 @@ export function WelcomeFlow({ firstName, next, heardKnown }: { firstName: string
 
   // Moving to a new screen puts the reader at its question.
   useEffect(() => {
+    trackStep("welcome_step", { step });
+  }, [step]);
+  useEffect(() => {
     heading.current?.focus();
   }, [step]);
 
   const finish = (chosen: Intent, heardFrom: HeardFrom | "") => {
     void save.run({ intent: chosen, ...(heardFrom ? { heardFrom } : {}) }).then((r) => {
+      if (r.ok) trackStep("welcome_done", { intent: chosen });
       if (r.ok) window.location.assign(chosen === "SELL" || chosen === "BOTH" ? "/vendors/join" : next);
     });
   };

@@ -47,3 +47,11 @@ Demo requests produce no events. The people in events are internal ids (`Account
 1. Set the variables, redeploy, open the site, press Accept, browse two pages: **PostHog → Activity** shows `$pageview` events (the project had none before).
 2. Sign up on a test account with `?utm_source=test`: `buyer_signup_completed` appears after the next tick.
 3. Throw a test error in the browser console on a page: Sentry shows it with the commit SHA as the release.
+
+## Form steps (funnel)
+
+Sent from the browser, only after consent (`lib/analytics/steps.ts`): `signup_step`, `welcome_step`, `seller_step` (each with `step` 0, 1 or 2), `welcome_done` (`intent`) and `seller_registered` (`payout_given`, `cac_given`). Nothing typed into a field is ever sent. In PostHog, build a funnel from `signup_step` step 0 to step 2 to `buyer_signup_completed`, and `seller_step` 0 to `seller_registered`, to see where people stop. Session replay stays off by design.
+
+## Keeping Sentry quota safe
+
+In Sentry, set an alert for any new issue whose path contains `payout`, `approve` or `webhooks`, and turn on spike protection so one bug cannot use a month's allowance. If tracing is ever added, sample at about 10% and only the money routes.
