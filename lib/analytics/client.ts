@@ -17,7 +17,11 @@ let identifiedAs: string | null = null;
 /** Strips query strings, fragments, tokens and anything personal from an event before it leaves the browser. */
 export function beforeSend(cr: CaptureResult | null): CaptureResult | null {
   if (!cr) return cr;
-  return { ...cr, properties: sanitizeProperties(cr.properties) as CaptureResult["properties"], ...(cr.$set ? { $set: undefined } : {}), ...(cr.$set_once ? { $set_once: undefined } : {}) };
+  // PostHog's own project token lives in properties.token and must survive: without it every event is dropped at the source.
+  const token = (cr.properties as Record<string, unknown> | undefined)?.token;
+  const clean = sanitizeProperties(cr.properties) as CaptureResult["properties"];
+  if (token !== undefined) (clean as Record<string, unknown>).token = token;
+  return { ...cr, properties: clean, ...(cr.$set ? { $set: undefined } : {}), ...(cr.$set_once ? { $set_once: undefined } : {}) };
 }
 
 export const POSTHOG_CONFIG = {

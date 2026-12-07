@@ -165,6 +165,14 @@ describe("payloads carry no personal data", () => {
   });
 });
 
+describe("the browser keeps PostHog's own project token", () => {
+  it("does not strip properties.token (PostHog drops any event without it) but still strips tokens from URLs", () => {
+    const sent = beforeSend({ event: "$pageview", properties: { token: "phc_projecttoken", $current_url: "https://procureai.com.ng/v/abc123?token=secret" } } as never);
+    expect(sent?.properties).toMatchObject({ token: "phc_projecttoken" });
+    expect(JSON.stringify(sent)).not.toContain("secret");
+  });
+});
+
 describe("test payments never count as revenue", () => {
   it("files live money as payment_completed and everything else as payment_completed_test", () => {
     expect(paymentEventName("live")).toBe("payment_completed");
