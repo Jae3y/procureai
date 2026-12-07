@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { attributionFromLanding, cleanRef, cleanTag, decodeAttribution, encodeAttribution, referrerHostOf } from "@/lib/attribution";
 import { parseEnv } from "@/lib/env";
-import { lagosDayRange, parseDay, sourceKey, tagKey, yesterdayInLagos } from "@/lib/growth-stats";
+import { heardFromKey, lagosDayRange, parseDay, sourceKey, tagKey, yesterdayInLagos } from "@/lib/growth-stats";
 
 describe("growth stats: Lagos calendar days", () => {
   it("accepts only real YYYY-MM-DD dates", () => {
@@ -110,5 +110,15 @@ describe("GROWTH_STATS_TOKEN", () => {
     expect(parseEnv(base).GROWTH_STATS_TOKEN).toBeUndefined();
     expect(parseEnv({ ...base, GROWTH_STATS_TOKEN: "x".repeat(32) }).GROWTH_STATS_TOKEN).toBe("x".repeat(32));
     expect(() => parseEnv({ ...base, GROWTH_STATS_TOKEN: "short" })).toThrow(/GROWTH_STATS_TOKEN/);
+  });
+});
+
+describe("growth stats: heard-from keys", () => {
+  it("shows the fixed answers in lower case, 'unknown' when skipped, and never anything that is not a plain tag", () => {
+    expect(heardFromKey("FOUNDER")).toBe("founder");
+    expect(heardFromKey("SEARCH")).toBe("search");
+    expect(heardFromKey(null)).toBe("unknown");
+    expect(heardFromKey("")).toBe("unknown");
+    for (const risky of ["08031234567", "Ada Obi", "__proto__", "x".repeat(40)]) expect(heardFromKey(risky)).toBe("other");
   });
 });

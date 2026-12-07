@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { attributionFrom, signupEventCookie } from "@/lib/attribution";
+import { attributionFrom, HEARD_DETAIL_MAX, HEARD_FROM, signupEventCookie } from "@/lib/attribution";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { assertAcceptablePassword } from "@/lib/auth/password-policy";
 import { db } from "@/lib/db";
@@ -32,6 +32,9 @@ const Body = z.object({
   consent: z.literal(true, { error: "Tick the box to agree to the terms and let ProcureAI check your business" }),
   /** Opens an account with the profile. Not needed when already signed in. */
   password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`).max(PASSWORD_MAX).optional(),
+  /** Optional "how did you hear about us". Never blocks registering. */
+  heardFrom: z.enum(HEARD_FROM).optional(),
+  heardFromDetail: z.string().max(HEARD_DETAIL_MAX * 2).optional(),
 }).superRefine(requirePayoutDetailsTogether);
 
 /** POST /api/vendors/register — a vendor joins the directory once, or a signed-in vendor adds another business arm. */

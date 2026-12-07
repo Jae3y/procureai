@@ -3,7 +3,9 @@
 import { trackStep } from "@/lib/analytics/steps";
 import { useEffect, useRef, useState } from "react";
 import { useAction } from "./hooks";
+import { HeardFromQuestion, heardFromBody } from "./heard-from";
 import { fireSignUpEvent } from "./sign-up-event";
+import type { HeardFrom } from "@/lib/onboarding-options";
 import { Spinner } from "./ui";
 
 type Fields = {
@@ -330,7 +332,9 @@ export function VendorJoin({
   addingAnother?: boolean;
 }) {
   const [f, setF] = useState<Fields>({ ...EMPTY, email: signedInEmail ?? "" });
-  const send = useAction<Partial<Fields>, { id: string; businessName: string; foundingNumber: number | null }>("/api/vendors/register");
+  const [heard, setHeard] = useState<HeardFrom | "">("");
+  const [heardDetail, setHeardDetail] = useState("");
+  const send = useAction<Partial<Fields> & { heardFrom?: string; heardFromDetail?: string }, { id: string; businessName: string; foundingNumber: number | null }>("/api/vendors/register");
   const [founding, setFounding] = useState<number | null>(null);
   const [done, setDone] = useState<{ id: string; name: string } | null>(null);
   const [showPw, setShowPw] = useState(false);
@@ -438,7 +442,7 @@ export function VendorJoin({
   const submit = () => {
     const { password, ...profile } = f;
     setSkipped(!(f.bankCode.trim() && f.accountNumber.trim()));
-    void send.run(signedInEmail ? profile : { ...profile, password }).then((r) => {
+    void send.run(signedInEmail ? profile : { ...profile, password, ...heardFromBody(heard, heardDetail) }).then((r) => {
       if (r.ok) {
         setFounding(r.data.foundingNumber);
         setDone({ id: r.data.id, name: r.data.businessName });
@@ -643,6 +647,7 @@ export function VendorJoin({
                   ) : null}
                 </div>
                 {field("ownerName", hasRc ? "Full name on your bank account (optional)" : "Full name on your bank account", { autoComplete: "name", placeholder: "e.g. Ngozi Okafor" })}
+                {signedInEmail ? null : <HeardFromQuestion id="join-heard" value={heard} detail={heardDetail} onChange={(v, d) => { setHeard(v); setHeardDetail(d); }} />}
                 <label className="check">
                   <input type="checkbox" checked={f.consent} onChange={set("consent")} />
                   <span>

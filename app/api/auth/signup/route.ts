@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { attributionFrom, HEARD_FROM, signupEventCookie } from "@/lib/attribution";
+import { attributionFrom, HEARD_DETAIL_MAX, HEARD_FROM, signupEventCookie } from "@/lib/attribution";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { assertAcceptablePassword } from "@/lib/auth/password-policy";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
@@ -30,6 +30,7 @@ const Body = z.object({
   intent: z.enum(["BUY", "SELL", "BOTH"], { error: "Tell us how you'll use ProcureAI" }),
   organisation: z.string().trim().max(120).optional(),
   heardFrom: z.enum(HEARD_FROM).optional(),
+  heardFromDetail: z.string().max(HEARD_DETAIL_MAX * 2).optional(),
   marketingOptIn: z.boolean().default(false),
   acceptTerms: z.literal(true, { error: "Tick the box to agree to the terms" }),
   /** Honeypot: real people never see this field, bots fill every field they find. */
@@ -71,7 +72,7 @@ export const POST = route<z.output<typeof Body>>(
       ...(phone ? { phone } : {}),
       intent: input.intent,
       ...(input.organisation ? { organisation: input.organisation } : {}),
-      ...(input.heardFrom ? { heardFrom: input.heardFrom } : {}),
+      ...(input.heardFrom ? { heardFrom: input.heardFrom, ...(input.heardFromDetail ? { heardFromDetail: input.heardFromDetail } : {}) } : {}),
       marketingOptIn: input.marketingOptIn,
       attribution: attributionFrom(req),
     });

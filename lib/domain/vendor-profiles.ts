@@ -1,4 +1,4 @@
-import type { Attribution } from "@/lib/attribution";
+import { cleanHeardDetail, type Attribution } from "@/lib/attribution";
 import { db, transaction } from "@/lib/db";
 import type { Account } from "@/lib/generated/prisma/client";
 import { claimFoundingSpot } from "@/lib/founding";
@@ -32,6 +32,9 @@ export type VendorRegistration = {
   consent: boolean;
   /** Set when registered from a signed-in account (including adding a second business arm). */
   ownerAccountId?: string | undefined;
+  /** Optional "how did you hear about us" (a HEARD_FROM value) and the note typed with OTHER. */
+  heardFrom?: string | undefined;
+  heardFromDetail?: string | undefined;
 };
 
 /** "08034127781", "2348034127781", "+234 803 412 7781" → "+234 803 412 7781". */
@@ -57,6 +60,7 @@ export async function registerVendor(input: VendorRegistration, attribution?: At
     email: input.email.trim().toLowerCase(),
     registeredAt: new Date(),
     ...(input.ownerAccountId ? { ownerAccountId: input.ownerAccountId } : {}),
+    ...(input.heardFrom ? { heardFrom: input.heardFrom, heardFromDetail: input.heardFrom === "OTHER" ? cleanHeardDetail(input.heardFromDetail) : null } : {}),
     ...attribution,
   };
   const taken = (ownerId?: string | null) =>

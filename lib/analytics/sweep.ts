@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { getSetting, setSetting } from "@/lib/domain/settings";
-import { attributionProps, buildPayload, isBuyerAccount, paymentEventName, type CapturePayload } from "./events";
+import { attributionProps, buildPayload, heardFromProps, isBuyerAccount, paymentEventName, type CapturePayload } from "./events";
 import { analyticsServerEnabled, captureBatch } from "./server";
 
 /**
@@ -49,25 +49,25 @@ export async function sweepAnalytics(now: Date = new Date(), fetchImpl: typeof f
     where: { createdAt: window },
     orderBy: { createdAt: "asc" },
     take: PAGE,
-    select: { id: true, createdAt: true, signupMethod: true, vendorContactId: true, googleSub: true, intent: true, utmSource: true, utmMedium: true, utmCampaign: true, utmContent: true, ref: true },
+    select: { id: true, createdAt: true, signupMethod: true, vendorContactId: true, googleSub: true, intent: true, utmSource: true, utmMedium: true, utmCampaign: true, utmContent: true, ref: true, heardFrom: true },
   });
   note(accounts.length, accounts.at(-1)?.createdAt);
   for (const a of accounts) {
     if (!isBuyerAccount(a)) continue;
     const method = a.signupMethod === "google" || (a.signupMethod === null && a.googleSub !== null) ? "google" : "email";
-    rows.push({ at: a.createdAt, payload: buildPayload("buyer_signup_completed", a.id, a.id, a.createdAt, { ...attributionProps(a), method }) });
+    rows.push({ at: a.createdAt, payload: buildPayload("buyer_signup_completed", a.id, a.id, a.createdAt, { ...attributionProps(a), ...heardFromProps(a.heardFrom), method }) });
   }
 
   const vendors = await d.vendorContact.findMany({
     where: { registeredAt: window, isDemo: false },
     orderBy: { registeredAt: "asc" },
     take: PAGE,
-    select: { id: true, registeredAt: true, utmSource: true, utmMedium: true, utmCampaign: true, utmContent: true, ref: true, account: { select: { id: true } } },
+    select: { id: true, registeredAt: true, utmSource: true, utmMedium: true, utmCampaign: true, utmContent: true, ref: true, heardFrom: true, account: { select: { id: true } } },
   });
   note(vendors.length, vendors.at(-1)?.registeredAt ?? undefined);
   for (const v of vendors) {
     if (!v.registeredAt) continue;
-    rows.push({ at: v.registeredAt, payload: buildPayload("vendor_signup_completed", v.account?.id ?? `vendor_${v.id}`, v.id, v.registeredAt, attributionProps(v)) });
+    rows.push({ at: v.registeredAt, payload: buildPayload("vendor_signup_completed", v.account?.id ?? `vendor_${v.id}`, v.id, v.registeredAt, { ...attributionProps(v), ...heardFromProps(v.heardFrom) }) });
   }
 
   // Requests by buyers with an account. The first real one is also the buyer's activation (see ACTIVATION_DEFINITION).

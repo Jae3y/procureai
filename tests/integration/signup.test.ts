@@ -32,6 +32,21 @@ describe("sign-up", () => {
     expect(a.marketingConsentAt).toBeNull(); // never opted in unless they tick it
   });
 
+  it("keeps the 'how did you hear' answer, and the note only for Other", async () => {
+    await post(signupBody({ email: "founder@example.com", heardFrom: "FOUNDER", heardFromDetail: "ignored" }));
+    await post(signupBody({ email: "other@example.com", heardFrom: "OTHER", heardFromDetail: "  A   radio\nshow  " }));
+    await post(signupBody({ email: "skip@example.com" }));
+    const get = (email: string) => db().account.findUniqueOrThrow({ where: { email } });
+    expect(await get("founder@example.com")).toMatchObject({ heardFrom: "FOUNDER", heardFromDetail: null });
+    expect(await get("other@example.com")).toMatchObject({ heardFrom: "OTHER", heardFromDetail: "A radio show" });
+    expect(await get("skip@example.com")).toMatchObject({ heardFrom: null, heardFromDetail: null });
+  });
+
+  it("never blocks sign-up on the question, but refuses a made-up answer", async () => {
+    expect((await post(signupBody({ email: "blank@example.com", heardFrom: "OTHER" }))).status).toBe(201);
+    expect((await post(signupBody({ email: "bad@example.com", heardFrom: "BILLBOARD" }))).status).toBe(400);
+  });
+
   it("records marketing consent only when they tick it", async () => {
     await post(signupBody({ email: "yes@example.com", marketingOptIn: true }));
     expect((await db().account.findUniqueOrThrow({ where: { email: "yes@example.com" } })).marketingConsentAt).not.toBeNull();

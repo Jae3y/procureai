@@ -1,4 +1,4 @@
-import type { Attribution } from "@/lib/attribution";
+import { cleanHeardDetail, type Attribution } from "@/lib/attribution";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "@/lib/auth/password";
 import { assertAcceptablePassword } from "@/lib/auth/password-policy";
 import { newRecoveryCodes, newTotpSecret, normalizeRecoveryCode, otpauthUrl, verifyTotp } from "@/lib/auth/totp";
@@ -66,6 +66,7 @@ export type SignUpProfile = {
   intent?: "BUY" | "SELL" | "BOTH";
   organisation?: string;
   heardFrom?: string;
+  heardFromDetail?: string;
   marketingOptIn?: boolean;
   /** "vendor" when the account is opened by the vendor registration form. Defaults to "email". */
   signupMethod?: "email" | "vendor";
@@ -94,6 +95,7 @@ export async function signUp(input: { name: string; email: string; password: str
           intent: input.intent ?? null,
           organisation: input.organisation?.trim() || null,
           heardFrom: input.heardFrom ?? null,
+          heardFromDetail: input.heardFrom === "OTHER" ? cleanHeardDetail(input.heardFromDetail) : null,
           marketingConsentAt: input.marketingOptIn ? new Date() : null,
           signupMethod: input.signupMethod ?? "email",
           ...input.attribution,

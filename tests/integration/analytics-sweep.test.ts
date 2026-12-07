@@ -57,7 +57,7 @@ describe("analytics sweep", () => {
   it("reports the funnel with attribution, activates once, and never sends personal data", async () => {
     const fx = await makeOrderFixture();
     const buyerId = fx.request.buyerId;
-    const account = await accountFor(buyerId, { utmSource: "x", utmMedium: "social", utmCampaign: "launch", utmContent: "post-42", ref: "creator-1" });
+    const account = await accountFor(buyerId, { utmSource: "x", utmMedium: "social", utmCampaign: "launch", utmContent: "post-42", ref: "creator-1", heardFrom: "FOUNDER", heardFromDetail: "Ada, 08031234567" });
     // A second real request by the same buyer is not a second activation.
     await db().request.create({ data: { buyerId, rawText: "50 notebooks", item: "notebooks", quantity: 50, budgetKobo: 1_000_000n, deadline: new Date("2027-02-01"), specParsedBy: "FALLBACK" } });
     await fundOrder(fx.order.id, fx.order.amountKobo);
@@ -66,7 +66,7 @@ describe("analytics sweep", () => {
     expect(r.skipped).toBeNull();
     const byEvent = (e: string) => sent.filter((s) => s.event === e);
     expect(byEvent("buyer_signup_completed")).toHaveLength(1);
-    expect(byEvent("buyer_signup_completed")[0]).toMatchObject({ distinct_id: account.id, properties: { utm_source: "x", utm_medium: "social", utm_campaign: "launch", utm_content: "post-42", ref: "creator-1", method: "email" } });
+    expect(byEvent("buyer_signup_completed")[0]).toMatchObject({ distinct_id: account.id, properties: { utm_source: "x", utm_medium: "social", utm_campaign: "launch", utm_content: "post-42", ref: "creator-1", heard_from: "founder", method: "email" } });
     expect(byEvent("request_created")).toHaveLength(2);
     expect(byEvent("activated")).toHaveLength(1);
     expect(byEvent("quote_received")).toHaveLength(1);
@@ -99,14 +99,14 @@ describe("analytics sweep", () => {
     await db().request.update({ where: { id: fx.request.id }, data: { isDemo: true } });
     await accountFor(fx.request.buyerId, { signupMethod: "vendor" });
     const shop = await db().vendorContact.create({
-      data: { businessName: "Shop", phone: "+2348030000001", category: "printing", city: "Owerri", registeredAt: new Date(), ownerName: "Ngozi Okafor", bankCode: "058", accountNumber: "0123456789", email: "shop@example.com", ref: "creator-2" },
+      data: { businessName: "Shop", phone: "+2348030000001", category: "printing", city: "Owerri", registeredAt: new Date(), ownerName: "Ngozi Okafor", bankCode: "058", accountNumber: "0123456789", email: "shop@example.com", ref: "creator-2", heardFrom: "SEARCH" },
     });
     await sweepAnalytics(later(), doFetch);
     expect(sent.filter((s) => s.event === "buyer_signup_completed")).toHaveLength(0);
     expect(sent.filter((s) => ["request_created", "activated", "quote_received", "order_started"].includes(s.event))).toHaveLength(0);
     const v = sent.filter((s) => s.event === "vendor_signup_completed");
     expect(v).toHaveLength(1);
-    expect(v[0]?.properties).toMatchObject({ ref: "creator-2" });
+    expect(v[0]?.properties).toMatchObject({ ref: "creator-2", heard_from: "search" });
     expect(v[0]?.distinct_id).toBe(`vendor_${shop.id}`);
     expect(JSON.stringify(sent)).not.toMatch(PII);
   });

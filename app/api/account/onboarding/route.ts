@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { HEARD_FROM } from "@/lib/attribution";
+import { cleanHeardDetail, HEARD_DETAIL_MAX, HEARD_FROM } from "@/lib/attribution";
 import { db } from "@/lib/db";
 import { route } from "@/lib/http/route";
 import { requireAccount } from "@/lib/http/session";
@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 const Body = z.object({
   intent: z.enum(["BUY", "SELL", "BOTH"], { error: "Tell us how you'll use ProcureAI" }),
   heardFrom: z.enum(HEARD_FROM).optional(),
+  heardFromDetail: z.string().max(HEARD_DETAIL_MAX * 2).optional(),
 });
 
 /**
@@ -23,7 +24,7 @@ export const POST = route<z.output<typeof Body>>(
     const account = await requireAccount(req);
     await db().account.update({
       where: { id: account.id },
-      data: { intent: input.intent, ...(input.heardFrom && !account.heardFrom ? { heardFrom: input.heardFrom } : {}) },
+      data: { intent: input.intent, ...(input.heardFrom && !account.heardFrom ? { heardFrom: input.heardFrom, heardFromDetail: input.heardFrom === "OTHER" ? cleanHeardDetail(input.heardFromDetail) : null } : {}) },
     });
     return { body: { ok: true, intent: input.intent } };
   },

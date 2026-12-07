@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { useAction, type ActionError } from "./hooks";
 import { Spinner } from "./ui";
-import { HEARD, INTENTS } from "@/lib/onboarding-options";
+import { HeardFromQuestion, heardFromBody } from "./heard-from";
+import { INTENTS, type HeardFrom } from "@/lib/onboarding-options";
 
 /** Sign-in screens. After success the page reloads fully, so every server component sees the new session. */
 
@@ -315,7 +316,8 @@ export function SignupForm({ next, google = false, turnstileSiteKey = "" }: { ne
   const [password, setPassword] = useState("");
   const [intent, setIntent] = useState<"BUY" | "SELL" | "BOTH" | "">(next.startsWith("/vendors") ? "SELL" : "");
   const [organisation, setOrganisation] = useState("");
-  const [heardFrom, setHeardFrom] = useState("");
+  const [heardFrom, setHeardFrom] = useState<HeardFrom | "">("");
+  const [heardDetail, setHeardDetail] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [marketing, setMarketing] = useState(false);
   const [website, setWebsite] = useState("");
@@ -374,7 +376,7 @@ export function SignupForm({ next, google = false, turnstileSiteKey = "" }: { ne
         password,
         intent,
         ...(organisation.trim() ? { organisation } : {}),
-        ...(heardFrom ? { heardFrom } : {}),
+        ...heardFromBody(heardFrom, heardDetail),
         marketingOptIn: marketing,
         acceptTerms: agreed,
         website,
@@ -484,16 +486,7 @@ export function SignupForm({ next, google = false, turnstileSiteKey = "" }: { ne
 
           {step === 2 ? (
             <>
-              <div>
-                <p className="flow-q" id="heard-q">How did you hear about ProcureAI? (optional)</p>
-                <div className="chip-row" role="group" aria-labelledby="heard-q">
-                  {HEARD.map((h) => (
-                    <button key={h.value} type="button" className={`chip${heardFrom === h.value ? " on" : ""}`} aria-pressed={heardFrom === h.value} onClick={() => setHeardFrom(heardFrom === h.value ? "" : h.value)}>
-                      {h.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <HeardFromQuestion id="heard" value={heardFrom} detail={heardDetail} onChange={(v, d) => { setHeardFrom(v); setHeardDetail(d); }} />
               <Field id="signup-org" label="Business or organisation (optional)" autoComplete="organization" value={organisation} onChange={(e) => setOrganisation(e.target.value)} error={issueFor(send.error, "organisation")} />
               <div className="hp" aria-hidden="true">
                 <label htmlFor="signup-website">Leave this field empty</label>

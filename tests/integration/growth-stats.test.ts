@@ -126,6 +126,7 @@ describe("GET /api/internal/growth-stats: the numbers", () => {
       signups_by_content: { unknown: 6 },
       signups_by_campaign: { unknown: 6 },
       signups_by_ref: { unknown: 6 },
+      signups_by_heard_from: { friend: 1, whatsapp: 1, unknown: 5 }, // 6 buyers and the 1 vendor registration
       vendor_signups: 1,
       vendor_signups_by_ref: { unknown: 1 },
       vendor_signups_by_content: { unknown: 1 },
@@ -142,6 +143,21 @@ describe("GET /api/internal/growth-stats: the numbers", () => {
 
     // The day before only sees c, and the vendor registered late on the 19th.
     expect((await get("?date=2026-11-19")).body).toMatchObject({ signups: 1, vendor_signups: 1, activations: 0 });
+  });
+
+  it("counts the 'How did you hear about us?' answers of buyers and vendors; the free-text note never appears", async () => {
+    await account("2026-11-20T08:00:00Z", { signupMethod: "email", heardFrom: "FOUNDER", passwordHash: "x" });
+    await account("2026-11-20T08:30:00Z", { signupMethod: "email", heardFrom: "FOUNDER", passwordHash: "x" });
+    await account("2026-11-20T09:00:00Z", { signupMethod: "email", heardFrom: "OTHER", heardFromDetail: "08031234567 told me", passwordHash: "x" });
+    await account("2026-11-20T09:30:00Z", { signupMethod: "vendor", heardFrom: "SEARCH" }); // a vendor-form account: counted once, via its vendor profile
+    await vendor("+234 803 000 0011", "2026-11-20T10:00:00Z", false, { heardFrom: "FOUNDER" });
+    await vendor("+234 803 000 0012", "2026-11-20T10:30:00Z", false, { heardFrom: "SOCIAL", heardFromDetail: "ignored" });
+    await vendor("+234 803 000 0013", "2026-11-20T11:00:00Z"); // skipped the question
+    await vendor("+234 803 000 0014", "2026-11-20T11:30:00Z", true, { heardFrom: "FOUNDER" }); // demo vendors are never counted
+    const r = await get("?date=2026-11-20");
+    expect(r.body.signups_by_heard_from).toEqual({ founder: 3, other: 1, social: 1, unknown: 1 });
+    expect(JSON.stringify(r.body)).not.toMatch(/08031234567|told me|ignored/);
+    expect(r.body).toMatchObject({ signups: 3, vendor_signups: 3 });
   });
 
   it("counts sign-ups per post (utm_content), campaign and creator ref, for buyers and vendors", async () => {
@@ -200,7 +216,7 @@ describe("GET /api/internal/growth-stats: the numbers", () => {
     expect(Object.keys(r.body).sort()).toEqual(
       [
         "product", "date", "timezone", "signups", "signups_by_method", "signups_by_source", "signups_by_content", "signups_by_campaign",
-        "signups_by_ref", "vendor_signups", "vendor_signups_by_ref", "vendor_signups_by_content", "activations", "activation_definition",
+        "signups_by_ref", "signups_by_heard_from", "vendor_signups", "vendor_signups_by_ref", "vendor_signups_by_content", "activations", "activation_definition",
         "purchases", "revenue_minor", "revenue_by_ref_minor", "currency", "payments_mode", "totals", "generated_at",
       ].sort(),
     );
