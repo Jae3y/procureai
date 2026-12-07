@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { analyticsAllowed, consentCookie, parseConsent, posthogHost, posthogKey } from "@/lib/analytics/consent";
+import { analyticsAllowed, consentCookie, parseConsent, posthogHost, posthogKey, posthogUiHost } from "@/lib/analytics/consent";
 import { ALLOWED_PROPERTIES, attributionProps, buildPayload, EVENTS, eventUuid, isBuyerAccount, paymentEventName } from "@/lib/analytics/events";
 import { redactPathname, redactUrl, sanitizeProperties } from "@/lib/analytics/redact";
 import { analyticsServerEnabled, captureBatch } from "@/lib/analytics/server";
@@ -52,7 +52,7 @@ describe("inert without keys", () => {
     vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "");
     vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", "");
     expect(posthogKey()).toBe("");
-    expect(posthogHost()).toBe("https://us.i.posthog.com");
+    expect(posthogHost()).toBe("https://eu.i.posthog.com");
     expect(analyticsServerEnabled()).toBe(false);
     const fetchImpl = vi.fn();
     expect(await captureBatch([buildPayload("request_created", ACCOUNT_ID, "r1", AT)], fetchImpl as unknown as typeof fetch)).toBe(false);
@@ -65,12 +65,13 @@ describe("inert without keys", () => {
   });
 
   it("accepts a custom https host, ignores anything else", () => {
-    vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", "https://eu.i.posthog.com/");
-    expect(posthogHost()).toBe("https://eu.i.posthog.com");
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", "https://us.i.posthog.com/");
+    expect(posthogHost()).toBe("https://us.i.posthog.com");
+    expect(posthogUiHost()).toBe("https://us.posthog.com");
     vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", "http://insecure.example");
-    expect(posthogHost()).toBe("https://us.i.posthog.com");
+    expect(posthogHost()).toBe("https://eu.i.posthog.com");
     vi.stubEnv("NEXT_PUBLIC_POSTHOG_HOST", "not a url");
-    expect(posthogHost()).toBe("https://us.i.posthog.com");
+    expect(posthogHost()).toBe("https://eu.i.posthog.com");
   });
 
   it("sends one batch to the configured host with the key, and survives a failing network", async () => {
@@ -78,7 +79,8 @@ describe("inert without keys", () => {
     const ok = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     expect(await captureBatch([buildPayload("request_created", ACCOUNT_ID, "r1", AT)], ok as unknown as typeof fetch)).toBe(true);
     const [url, init] = ok.mock.calls[0] as [string, { body: string }];
-    expect(url).toBe("https://us.i.posthog.com/batch/");
+    expect(url).toBe("https://eu.i.posthog.com/batch/");
+    expect(posthogUiHost()).toBe("https://eu.posthog.com");
     expect(JSON.parse(init.body).api_key).toBe("phc_test_key");
     const boom = vi.fn().mockRejectedValue(new Error("offline"));
     expect(await captureBatch([buildPayload("request_created", ACCOUNT_ID, "r1", AT)], boom as unknown as typeof fetch)).toBe(false);
