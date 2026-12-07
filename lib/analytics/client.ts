@@ -103,7 +103,8 @@ export function stopAnalytics(): void {
     p?.opt_out_capturing();
     p?.reset();
   };
-  waiting.length = 0;
+  // Only a real withdrawal forgets queued steps; the harmless stop at page start (before consent is read) must not.
+  if (parseConsent(document.cookie) !== "granted") waiting.length = 0;
   if (ph) off(ph);
   else void started?.then(off); // still loading: switch it off the moment it exists
 }
