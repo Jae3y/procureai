@@ -16,6 +16,8 @@ const SETTINGS = {
   currentDemoRequestId: z.string().default(""),
   /** The completed order the public "See a completed record" link opens. Empty = newest completed. */
   sampleOrderId: z.string().default(""),
+  /** How far the PostHog event sweep has read (an ISO time). Empty = it has not run yet. */
+  analyticsWatermark: z.string().default(""),
 } as const;
 
 type Settings = typeof SETTINGS;

@@ -1,9 +1,14 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 
-/** Tells ProcureAI's server a page crashed (forwarded to Sentry when it's switched on). Never throws. */
+/** Reports a crash: straight to Sentry when the browser SDK is on, otherwise via ProcureAI's server. Never throws. */
 function reportCrash(error: Error & { digest?: string }): void {
+  if (Sentry.getClient()) {
+    Sentry.captureException(error);
+    return;
+  }
   void fetch("/api/client-error", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { posthogHost } from "@/lib/analytics/consent";
 import { ATTRIBUTION_COOKIE, ATTRIBUTION_MAX_AGE, attributionFromLanding, encodeAttribution } from "@/lib/attribution";
 
 /**
@@ -12,6 +13,9 @@ import { ATTRIBUTION_COOKIE, ATTRIBUTION_MAX_AGE, attributionFromLanding, encode
 export function proxy(request: NextRequest): NextResponse {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV !== "production";
+  // PostHog (events + its assets host) and Sentry (browser error reports) may receive; nothing else is new.
+  const ph = posthogHost();
+  const phAssets = ph.replace("://us.i.", "://us-assets.i.").replace("://eu.i.", "://eu-assets.i.");
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com${dev ? " 'unsafe-eval'" : ""}`,
@@ -19,7 +23,7 @@ export function proxy(request: NextRequest): NextResponse {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com",
     "font-src 'self' data:",
-    `connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com${dev ? " ws:" : ""}`,
+    `connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com ${ph} ${phAssets} https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io${dev ? " ws:" : ""}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

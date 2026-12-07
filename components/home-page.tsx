@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import type { ExampleRequest } from "@/lib/examples";
+import { analyticsConfigured } from "@/lib/analytics/consent";
 import { AchievementsBanner } from "./achievements-banner";
+import { CookieChoices } from "./consent-banner";
 import { COMPANY_LINE } from "@/lib/legal";
 import { Logo } from "./ui";
 
@@ -766,6 +768,7 @@ export function HomePage({ signedIn = false, examples, hasBlog = false }: { sign
             <Link href="/refunds" style={{ color: "var(--muted)" }}>
               Refunds and disputes
             </Link>
+            <CookieChoices enabled={analyticsConfigured()} />
           </span>
         </div>
       </footer>

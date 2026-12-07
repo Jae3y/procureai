@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { analyticsConfigured } from "@/lib/analytics/consent";
 import { hasPosts } from "@/lib/blog";
 import { COMPANY_LINE } from "@/lib/legal";
+import { CookieChoices } from "./consent-banner";
 import { Logo } from "./ui";
 
 /** The frame for account, vendor and legal pages: logo, a few links, and the footer with the legal pages. */
@@ -39,6 +41,7 @@ export function SiteShell({ signedIn, children }: { signedIn: boolean; children:
           <Link href="/terms">Terms</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/refunds">Refunds and disputes</Link>
+          <CookieChoices enabled={analyticsConfigured()} />
         </span>
       </footer>
     </main>
