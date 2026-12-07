@@ -33,7 +33,7 @@ export function analyticsAllowed(configured: boolean, cookieHeader: string | nul
   return configured && parseConsent(cookieHeader) === "granted";
 }
 
-export const POSTHOG_DEFAULT_HOST = "https://us.i.posthog.com";
+export const POSTHOG_DEFAULT_HOST = "https://eu.i.posthog.com"; // the EU cloud (project 366085)
 
 /** The project key, or "" when analytics is not configured (every analytics path is then a no-op). */
 export function posthogKey(): string {
@@ -41,6 +41,11 @@ export function posthogKey(): string {
 }
 
 /** The ingestion host without a trailing slash; the US cloud when unset or not an https URL. */
+/** The PostHog app address that matches the ingestion host (used for toolbar/links). */
+export function posthogUiHost(): string {
+  return posthogHost().replace("://us.i.", "://us.").replace("://eu.i.", "://eu.");
+}
+
 export function posthogHost(): string {
   const raw = (process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "").trim().replace(/\/+$/, "");
   try {
