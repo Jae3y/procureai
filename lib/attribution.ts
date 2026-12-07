@@ -16,7 +16,16 @@ export const SIGNUP_EVENT_COOKIE = "pai_signup";
  * The answers the sign-up form's "How did you hear about ProcureAI?" accepts. Kept here, not in the sign-up route:
  * a route file may export only its handlers and route settings, and the build rejects anything else.
  */
-export const HEARD_FROM = ["WHATSAPP", "INSTAGRAM", "X", "FACEBOOK", "FRIEND", "EVENT", "SEARCH", "OTHER"] as const;
+export const HEARD_FROM = ["FOUNDER", "SEARCH", "FRIEND", "SOCIAL", "OTHER", "WHATSAPP", "INSTAGRAM", "X", "FACEBOOK", "EVENT"] as const;
+
+/** The short free-text note that can go with "Other". Stored for the founder to read; never sent to analytics or the growth stats. */
+export const HEARD_DETAIL_MAX = 80;
+
+/** Trimmed, whitespace collapsed, cut to HEARD_DETAIL_MAX; null when empty. */
+export function cleanHeardDetail(raw: string | null | undefined): string | null {
+  const v = (raw ?? "").replace(/\s+/g, " ").trim().slice(0, HEARD_DETAIL_MAX);
+  return v || null;
+}
 
 /**
  * utm_content carries the Growth Engine's post id, so a sign-up can be traced to one post; ref is a creator's referral

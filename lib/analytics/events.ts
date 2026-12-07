@@ -23,13 +23,14 @@ export const EVENTS = [
 ] as const;
 export type EventName = (typeof EVENTS)[number];
 
-/** The only property names that may leave the server. Opaque ids, campaign tags, a method, a mode and an amount. */
+/** The only property names that may leave the server. Opaque ids, campaign tags, the sign-up answer, a method, a mode and an amount. */
 export const ALLOWED_PROPERTIES = [
   "utm_source",
   "utm_medium",
   "utm_campaign",
   "utm_content",
   "ref",
+  "heard_from",
   "method",
   "request_id",
   "quote_id",
@@ -70,6 +71,11 @@ export function attributionProps(a: Partial<Attribution> | null | undefined): Ev
   if (a?.utmContent) out.utm_content = a.utmContent;
   if (a?.ref) out.ref = a.ref;
   return out;
+}
+
+/** The sign-up question's answer as a short lower-case tag (founder, search, friend...). Only the fixed choice: the free-text note never leaves the database. */
+export function heardFromProps(heardFrom: string | null | undefined): EventProps {
+  return heardFrom && /^[A-Z]{1,12}$/.test(heardFrom) ? { heard_from: heardFrom.toLowerCase() } : {};
 }
 
 export function buildPayload(event: EventName, distinctId: string, entityId: string, at: Date, props: EventProps = {}): CapturePayload {

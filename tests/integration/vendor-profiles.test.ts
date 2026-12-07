@@ -219,3 +219,26 @@ describe("quoting: registered vendors send just the reply; others use the full f
     await expect(submitQuote(token, { reply: "4,200 each", consent: true })).rejects.toMatchObject({ code: "details_required" });
   });
 });
+
+describe("vendor registration: how did you hear about us?", () => {
+  const register = (body: Record<string, unknown>) =>
+    registerPost(
+      new Request("http://localhost:3000/api/vendors/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+      { params: Promise.resolve({}) },
+    );
+
+  it("saves the answer on the business, and the note only for Other", async () => {
+    expect((await register({ ...PROFILE, heardFrom: "FOUNDER", heardFromDetail: "ignored" })).status).toBe(201);
+    expect((await register({ ...PROFILE, phone: "0803 555 0102", heardFrom: "OTHER", heardFromDetail: "  A   radio show " })).status).toBe(201);
+    const a = await db().vendorContact.findUniqueOrThrow({ where: { phone: "+234 803 555 0101" } });
+    const b = await db().vendorContact.findUniqueOrThrow({ where: { phone: "+234 803 555 0102" } });
+    expect(a).toMatchObject({ heardFrom: "FOUNDER", heardFromDetail: null });
+    expect(b).toMatchObject({ heardFrom: "OTHER", heardFromDetail: "A radio show" });
+  });
+
+  it("is optional: skipping it registers as before, and a made-up answer is refused", async () => {
+    expect((await register(PROFILE)).status).toBe(201);
+    expect(await db().vendorContact.findUniqueOrThrow({ where: { phone: "+234 803 555 0101" } })).toMatchObject({ heardFrom: null, heardFromDetail: null });
+    expect((await register({ ...PROFILE, phone: "0803 555 0103", heardFrom: "BILLBOARD" })).status).toBe(400);
+  });
+});

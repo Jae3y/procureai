@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useAction } from "./hooks";
 import { Spinner } from "./ui";
-import { HEARD, INTENTS, type HeardFrom, type Intent } from "@/lib/onboarding-options";
+import { HeardFromQuestion, heardFromBody } from "./heard-from";
+import { INTENTS, type HeardFrom, type Intent } from "@/lib/onboarding-options";
 
 /**
  * Two taps, one question per screen: what brings you here, then (optionally) how you found us. A seller is taken on to
@@ -14,7 +15,8 @@ export function WelcomeFlow({ firstName, next, heardKnown }: { firstName: string
   const [back, setBack] = useState(false);
   const [intent, setIntent] = useState<Intent | "">("");
   const [heard, setHeard] = useState<HeardFrom | "">("");
-  const save = useAction<{ intent: Intent; heardFrom?: HeardFrom }, { ok: boolean; intent: Intent }>("/api/account/onboarding");
+  const [heardDetail, setHeardDetail] = useState("");
+  const save = useAction<{ intent: Intent; heardFrom?: HeardFrom; heardFromDetail?: string }, { ok: boolean; intent: Intent }>("/api/account/onboarding");
   const heading = useRef<HTMLHeadingElement>(null);
 
   // Moving to a new screen puts the reader at its question.
@@ -22,8 +24,8 @@ export function WelcomeFlow({ firstName, next, heardKnown }: { firstName: string
     heading.current?.focus();
   }, [step]);
 
-  const finish = (chosen: Intent, heardFrom: HeardFrom | "") => {
-    void save.run({ intent: chosen, ...(heardFrom ? { heardFrom } : {}) }).then((r) => {
+  const finish = (chosen: Intent, heardFrom: HeardFrom | "", detail = "") => {
+    void save.run({ intent: chosen, ...heardFromBody(heardFrom, detail) }).then((r) => {
       if (r.ok) window.location.assign(chosen === "SELL" || chosen === "BOTH" ? "/vendors/join" : next);
     });
   };
@@ -77,13 +79,7 @@ export function WelcomeFlow({ firstName, next, heardKnown }: { firstName: string
               How did you hear about us?
             </h1>
             <p className="note">Optional. It helps us see what's working.</p>
-            <div className="chip-row" role="group" aria-label="How you heard about ProcureAI">
-              {HEARD.map((h) => (
-                <button key={h.value} type="button" className={`chip${heard === h.value ? " on" : ""}`} aria-pressed={heard === h.value} onClick={() => setHeard(heard === h.value ? "" : h.value)}>
-                  {h.label}
-                </button>
-              ))}
-            </div>
+            <HeardFromQuestion id="welcome-heard" title="Pick one, or skip" value={heard} detail={heardDetail} onChange={(v, d) => { setHeard(v); setHeardDetail(d); }} />
             <div className="flow-actions">
               <button
                 type="button"
@@ -96,7 +92,7 @@ export function WelcomeFlow({ firstName, next, heardKnown }: { firstName: string
               >
                 Back
               </button>
-              <button type="button" className="btn" disabled={!intent || save.pending} onClick={() => intent && finish(intent, heard)}>
+              <button type="button" className="btn" disabled={!intent || save.pending} onClick={() => intent && finish(intent, heard, heardDetail)}>
                 {save.pending ? <Spinner label="Saving" /> : heard ? "Finish" : "Skip and finish"}
               </button>
             </div>

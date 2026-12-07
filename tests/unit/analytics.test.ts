@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { analyticsAllowed, consentCookie, parseConsent, posthogHost, posthogKey, posthogUiHost } from "@/lib/analytics/consent";
-import { ALLOWED_PROPERTIES, attributionProps, buildPayload, EVENTS, eventUuid, isBuyerAccount, paymentEventName } from "@/lib/analytics/events";
+import { ALLOWED_PROPERTIES, attributionProps, buildPayload, EVENTS, eventUuid, heardFromProps, isBuyerAccount, paymentEventName } from "@/lib/analytics/events";
 import { redactPathname, redactUrl, sanitizeProperties } from "@/lib/analytics/redact";
 import { analyticsServerEnabled, captureBatch } from "@/lib/analytics/server";
 import { GoogleAnalytics } from "@/components/google-analytics";
@@ -108,6 +108,15 @@ describe("payloads carry no personal data", () => {
       expect(json).not.toMatch(PII);
       for (const key of Object.keys(p.properties)) expect(key === "$geoip_disable" || (ALLOWED_PROPERTIES as readonly string[]).includes(key)).toBe(true);
     }
+  });
+
+  it("sends heard_from as a short tag, never the free-text note", () => {
+    expect(heardFromProps("FOUNDER")).toEqual({ heard_from: "founder" });
+    expect(heardFromProps(null)).toEqual({});
+    expect(heardFromProps("Ada, 08031234567")).toEqual({});
+    const p = buildPayload("buyer_signup_completed", ACCOUNT_ID, ACCOUNT_ID, AT, { ...heardFromProps("SOCIAL"), heardFromDetail: "a radio show" } as never);
+    expect(p.properties).toMatchObject({ heard_from: "social" });
+    expect(JSON.stringify(p)).not.toMatch(/radio/);
   });
 
   it("identifies by internal id only: an email, phone or name is refused as an id", () => {

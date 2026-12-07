@@ -26,6 +26,11 @@ export type GrowthStats = {
   signups_by_content: Record<string, number>;
   signups_by_campaign: Record<string, number>;
   signups_by_ref: Record<string, number>;
+  /**
+   * Buyer sign-ups plus vendor registrations of the day, per answer to "How did you hear about us?" (founder, search, friend,
+   * social, other, ...; "unknown" when skipped). The free-text note is never included.
+   */
+  signups_by_heard_from: Record<string, number>;
   vendor_signups: number;
   /** Founding Vendor registrations per creator ref code and per utm_content. */
   vendor_signups_by_ref: Record<string, number>;
@@ -86,6 +91,13 @@ export function sourceKey(a: Pick<NewAccount, "utmSource" | "heardFrom" | "refer
   return /^[a-z][a-z0-9._-]{0,31}$/.test(raw) && !/\d{5,}/.test(raw) ? raw : "other";
 }
 
+/** The answer to "How did you hear about us?" as a key the endpoint may show: a short lower-case tag, "unknown" when skipped. */
+export function heardFromKey(raw: string | null | undefined): string {
+  if (!raw) return "unknown";
+  const v = raw.toLowerCase();
+  return /^[a-z]{1,12}$/.test(v) ? v : "other";
+}
+
 /**
  * A campaign, post-id or ref key the endpoint may show: at most 80 characters of a-z 0-9 . _ ~ + - starting with a
  * letter or digit; "unknown" when the sign-up had none. Anything else, or a run of 10+ digits (a phone number), is "other".
@@ -122,7 +134,7 @@ export async function growthStats(day: string, now: Date = new Date()): Promise<
         WHERE a."createdAt" >= ${start} AND a."createdAt" < ${end} AND ${BUYER_ACCOUNT}`;
       const newVendors = await tx.vendorContact.findMany({
         where: { registeredAt: { gte: start, lt: end }, isDemo: false },
-        select: { utmContent: true, ref: true },
+        select: { utmContent: true, ref: true, heardFrom: true },
       });
       const vendors = await tx.vendorContact.count({ where: { registeredAt: { not: null }, isDemo: false } });
       // Per buyer account: when its first real request was made, and whether any real order of its reached HELD.
@@ -195,6 +207,7 @@ export async function growthStats(day: string, now: Date = new Date()): Promise<
     signups_by_content: countBy(newAccounts, (a) => tagKey(a.utmContent)),
     signups_by_campaign: countBy(newAccounts, (a) => tagKey(a.utmCampaign)),
     signups_by_ref: countBy(newAccounts, (a) => tagKey(a.ref)),
+    signups_by_heard_from: countBy([...newAccounts, ...newVendors], (r) => heardFromKey(r.heardFrom)),
     vendor_signups: newVendors.length,
     vendor_signups_by_ref: countBy(newVendors, (v) => tagKey(v.ref)),
     vendor_signups_by_content: countBy(newVendors, (v) => tagKey(v.utmContent)),

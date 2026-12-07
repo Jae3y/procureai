@@ -27,8 +27,8 @@ Sent by the background tick (`lib/analytics/sweep.ts`), which reads the database
 
 | Event | When |
 | --- | --- |
-| `buyer_signup_completed` | A buyer account is opened (not one from the vendor form). Carries `method`, UTM and `ref`. |
-| `vendor_signup_completed` | A vendor registers. Carries UTM and `ref`. |
+| `buyer_signup_completed` | A buyer account is opened (not one from the vendor form). Carries `method`, UTM, `ref` and `heard_from`. |
+| `vendor_signup_completed` | A vendor registers. Carries UTM, `ref` and `heard_from`. |
 | `request_created` | A signed-in buyer posts a (non-demo) request. |
 | `activated` | A buyer's first real request, the same rule as the growth-stats endpoint's `activations`. |
 | `quote_received` | A vendor's quote arrives on a buyer's request. |
@@ -36,7 +36,11 @@ Sent by the background tick (`lib/analytics/sweep.ts`), which reads the database
 | `payment_completed` | The order is paid and held, **only when payments are live** (Kora live keys). |
 | `payment_completed_test` | The same thing with sandbox keys or in demo mode. Never count it as revenue. |
 
-Demo requests produce no events. The people in events are internal ids (`Account.id`; `vendor_<id>` for a vendor with no account). Properties are limited to a fixed list in `lib/analytics/events.ts` (campaign tags, `method`, opaque request/quote/order ids, and for payments `amount_minor`, `currency`, `payments_mode`). No email, phone, name, address, bank detail or order contents are ever sent; `tests/unit/analytics.test.ts` and `tests/integration/analytics-sweep.test.ts` enforce it.
+Demo requests produce no events. The people in events are internal ids (`Account.id`; `vendor_<id>` for a vendor with no account). Properties are limited to a fixed list in `lib/analytics/events.ts` (campaign tags, `heard_from`, `method`, opaque request/quote/order ids, and for payments `amount_minor`, `currency`, `payments_mode`). No email, phone, name, address, bank detail or order contents are ever sent; `tests/unit/analytics.test.ts` and `tests/integration/analytics-sweep.test.ts` enforce it.
+
+### How did you hear about us?
+
+Optional on the buyer sign-up, the welcome step after Google sign-in and the seller registration (never blocks anything). Choices: a reply or post from the founder (`FOUNDER`), search, a friend or colleague, social media, other (with a short note). Saved on `Account.heardFrom` / `VendorContact.heardFrom`; the note goes in `heardFromDetail`. The answer is sent as the lower-case `heard_from` property (`founder`, `search`, `friend`, `social`, `other`), and counted in the growth-stats field `signups_by_heard_from` (buyer sign-ups plus vendor registrations of the day; `unknown` when skipped). The free-text note stays in the database: it is not sent to PostHog and not in the stats. Older answers (`whatsapp`, `instagram`, `x`, `facebook`, `event`) still show under their own names.
 
 ## Sentry
 

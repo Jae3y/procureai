@@ -133,8 +133,10 @@ model Account {
   /// What they said they'd do: BUY, SELL or BOTH.
   intent              String?
   organisation        String?
-  /// Optional "how did you hear about us": WHATSAPP, INSTAGRAM, X, FACEBOOK, FRIEND, EVENT, SEARCH, OTHER.
+  /// Optional "how did you hear about us": FOUNDER, SEARCH, FRIEND, SOCIAL, OTHER (older sign-ups may hold WHATSAPP, INSTAGRAM, X, FACEBOOK, EVENT).
   heardFrom           String?
+  /// The short note typed with OTHER. Free text: read by the founder only, never exported.
+  heardFromDetail     String?
   /// How the account was opened: "email", "google" or "vendor" (the vendor registration form). Null on accounts from before this was kept.
   signupMethod        String?
   /// First-touch attribution from the pai_ft cookie at sign-up (utm_* from the landing URL, else the referring site's host). Aggregated only.
@@ -246,6 +248,9 @@ model VendorContact {
   utmContent             String?
   ref                    String?
   referrerHost           String?
+  /// "How did you hear about us" from the registration form (same values as Account.heardFrom), and the note typed with OTHER.
+  heardFrom              String?
+  heardFromDetail        String?
   account                Account?
   ownerAccountId         String?
   ownerAccount           Account?  @relation("OwnedStorefronts", fields: [ownerAccountId], references: [id], onDelete: SetNull)

@@ -8,16 +8,16 @@ export const INTENTS = [
 
 export type Intent = (typeof INTENTS)[number]["value"];
 
-/** Values match HEARD_FROM in lib/attribution.ts. */
+/**
+ * The choices shown for "How did you hear about us?". Values match HEARD_FROM in lib/attribution.ts, which also still
+ * accepts the older answers (WhatsApp, Instagram, X, Facebook, an event) so earlier sign-ups keep their value.
+ */
 export const HEARD = [
-  { value: "WHATSAPP", label: "WhatsApp" },
-  { value: "INSTAGRAM", label: "Instagram" },
-  { value: "X", label: "X (Twitter)" },
-  { value: "FACEBOOK", label: "Facebook" },
+  { value: "FOUNDER", label: "A reply or post from the founder" },
+  { value: "SEARCH", label: "Search" },
   { value: "FRIEND", label: "A friend or colleague" },
-  { value: "EVENT", label: "An event" },
-  { value: "SEARCH", label: "Google or another search" },
-  { value: "OTHER", label: "Somewhere else" },
+  { value: "SOCIAL", label: "Social media" },
+  { value: "OTHER", label: "Other" },
 ] as const;
 
 export type HeardFrom = (typeof HEARD)[number]["value"];
