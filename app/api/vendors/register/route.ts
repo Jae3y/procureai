@@ -13,7 +13,7 @@ import { accountFrom, accountSessionCookie } from "@/lib/http/session";
 import { route } from "@/lib/http/route";
 import { runAfterResponse } from "@/lib/http/after";
 import { sendWelcomeNow } from "@/lib/notify/lifecycle";
-import { optionalRcNumber, ownerNameField, requireOwnerNameWithoutRc } from "@/lib/http/seller-fields";
+import { hasPayoutDetails, optionalAccountNumber, optionalBankCode, optionalRcNumber, ownerNameField, requirePayoutDetailsTogether } from "@/lib/http/seller-fields";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,13 +25,14 @@ const Body = z.object({
   city: z.string().trim().min(2, "Enter your city").max(60),
   rcNumber: optionalRcNumber,
   ownerName: ownerNameField,
-  bankCode: z.string().trim().regex(/^\d{3,6}$/, "Choose your bank"),
-  accountNumber: z.string().trim().regex(/^\d{10}$/, "Account numbers are 10 digits"),
+  /** Optional: a seller can register in a minute and add the payout account later (it is asked for again with the first quote). */
+  bankCode: optionalBankCode,
+  accountNumber: optionalAccountNumber,
   email: z.string().trim().max(120).pipe(z.email("Enter a business email")),
-  consent: z.literal(true, { error: "Tick the box to let ProcureAI check your business and bank account" }),
+  consent: z.literal(true, { error: "Tick the box to agree to the terms and let ProcureAI check your business" }),
   /** Opens an account with the profile. Not needed when already signed in. */
   password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`).max(PASSWORD_MAX).optional(),
-}).superRefine(requireOwnerNameWithoutRc);
+}).superRefine(requirePayoutDetailsTogether);
 
 /** POST /api/vendors/register — a vendor joins the directory once, or a signed-in vendor adds another business arm. */
 export const POST = route<z.output<typeof Body>>(
@@ -51,13 +52,14 @@ export const POST = route<z.output<typeof Body>>(
       if (taken) throw new DomainError("email_taken", "There's already an account with this email. Sign in, then register your business.", 409);
     }
 
-    const bankCheck = await resolveVendorBank(input.bankCode, input.accountNumber);
-    if (bankCheck.status === "invalid") {
+    // Only when the seller gave payout details now; otherwise they are asked for with the first quote.
+    const bankCheck = hasPayoutDetails(input) ? await resolveVendorBank(input.bankCode ?? "", input.accountNumber ?? "") : null;
+    if (bankCheck?.status === "invalid") {
       throw new DomainError("invalid_bank_account", bankCheck.message, 400, {
         issues: [{ path: "accountNumber", message: bankCheck.message }],
       });
     }
-    if (bankCheck.status === "verified" && !input.rcNumber?.trim()) {
+    if (bankCheck?.status === "verified" && !input.rcNumber?.trim()) {
       const nameMatch = matchAccountOwner(bankCheck.accountName, input.ownerName, input.businessName);
       if (nameMatch.verdict === "FAILED") {
         throw new DomainError(

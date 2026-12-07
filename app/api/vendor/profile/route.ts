@@ -2,7 +2,7 @@ import { z } from "zod";
 import { requireCurrentPassword, verifySecondFactor } from "@/lib/domain/accounts";
 import { updateVendorProfile } from "@/lib/domain/vendor-profiles";
 import { route } from "@/lib/http/route";
-import { optionalRcNumber, ownerNameField, requireOwnerNameWithoutRc } from "@/lib/http/seller-fields";
+import { optionalAccountNumber, optionalBankCode, optionalRcNumber, ownerNameField, requirePayoutDetailsTogether } from "@/lib/http/seller-fields";
 import { requireAccount } from "@/lib/http/session";
 
 export const runtime = "nodejs";
@@ -14,13 +14,13 @@ const Body = z.object({
   city: z.string().trim().min(2, "Enter your city").max(60),
   rcNumber: optionalRcNumber,
   ownerName: ownerNameField,
-  bankCode: z.string().trim().regex(/^\d{3,6}$/, "Choose your bank"),
-  accountNumber: z.string().trim().regex(/^\d{10}$/, "Account numbers are 10 digits"),
+  bankCode: optionalBankCode,
+  accountNumber: optionalAccountNumber,
   email: z.string().trim().max(120).pipe(z.email("Enter a business email")),
   password: z.string().min(1, "Enter your password to confirm").max(200),
   /** Authenticator code: required only when the payout bank account changes. */
   code: z.string().trim().max(20).optional(),
-}).superRefine(requireOwnerNameWithoutRc);
+}).superRefine(requirePayoutDetailsTogether);
 
 /** POST /api/vendor/profile — needs the password, because these details decide where money goes. */
 export const POST = route<z.output<typeof Body>>(

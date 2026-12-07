@@ -20,3 +20,36 @@ export function requireOwnerNameWithoutRc(v: { rcNumber?: string | undefined; ow
   const words = (v.ownerName ?? "").trim().split(/\s+/).filter(Boolean);
   if (words.length < 2) ctx.addIssue({ code: "custom", path: ["ownerName"], message: "Enter your full name as it appears on your bank account" });
 }
+
+/** The bank and account number are optional on registration and on the profile: a seller can finish setup later. Empty means "not set yet". */
+export const optionalBankCode = z
+  .string()
+  .trim()
+  .refine((s) => s === "" || /^\d{3,6}$/.test(s), "Choose your bank")
+  .optional();
+
+export const optionalAccountNumber = z
+  .string()
+  .trim()
+  .refine((s) => s === "" || /^\d{10}$/.test(s), "Account numbers are 10 digits")
+  .optional();
+
+/**
+ * Payout details come as a set: both the bank and the account number, or neither. When they are given, the same rule as
+ * before applies (no CAC number means the name on the account is needed, so the account can be checked against it).
+ */
+export function requirePayoutDetailsTogether(
+  v: { bankCode?: string | undefined; accountNumber?: string | undefined; rcNumber?: string | undefined; ownerName?: string | undefined },
+  ctx: Issuer,
+): void {
+  const hasBank = Boolean(v.bankCode?.trim());
+  const hasAccount = Boolean(v.accountNumber?.trim());
+  if (!hasBank && !hasAccount) return;
+  if (!hasBank) ctx.addIssue({ code: "custom", path: ["bankCode"], message: "Choose your bank" });
+  if (!hasAccount) ctx.addIssue({ code: "custom", path: ["accountNumber"], message: "Enter your 10-digit account number" });
+  requireOwnerNameWithoutRc(v, ctx);
+}
+
+export function hasPayoutDetails(v: { bankCode?: string | null | undefined; accountNumber?: string | null | undefined }): boolean {
+  return Boolean(v.bankCode?.trim() && v.accountNumber?.trim());
+}

@@ -25,8 +25,9 @@ export type VendorRegistration = {
   /** Optional. Without it, the bank account is checked against ownerName instead. */
   rcNumber?: string | undefined;
   ownerName?: string | undefined;
-  bankCode: string;
-  accountNumber: string;
+  /** Both or neither. Left out, the seller adds them later (they are asked for again with the first quote). */
+  bankCode?: string | undefined;
+  accountNumber?: string | undefined;
   email: string;
   consent: boolean;
   /** Set when registered from a signed-in account (including adding a second business arm). */
@@ -51,8 +52,8 @@ export async function registerVendor(input: VendorRegistration, attribution?: At
     city: input.city.trim(),
     rcNumber: (input.rcNumber ?? "").trim().toUpperCase().replace(/\s+/g, "") || null,
     ownerName: input.ownerName?.trim() || null,
-    bankCode: input.bankCode.trim(),
-    accountNumber: input.accountNumber.trim(),
+    bankCode: input.bankCode?.trim() || null,
+    accountNumber: input.accountNumber?.trim() || null,
     email: input.email.trim().toLowerCase(),
     registeredAt: new Date(),
     ...(input.ownerAccountId ? { ownerAccountId: input.ownerAccountId } : {}),
@@ -102,16 +103,21 @@ export async function updateVendorProfile(account: Account, input: VendorProfile
   const contactId = account.vendorContactId;
   await applyDueBankChange(contactId);
   const current = await db().vendorContact.findUniqueOrThrow({ where: { id: contactId } });
-  const bankCode = input.bankCode.trim();
-  const accountNumber = input.accountNumber.trim();
-  const bankChanged = current.bankCode !== bankCode || current.accountNumber !== accountNumber;
+  const bankCode = input.bankCode?.trim() ?? "";
+  const accountNumber = input.accountNumber?.trim() ?? "";
+  const bankGiven = bankCode !== "" && accountNumber !== "";
+  const hadBank = Boolean(current.bankCode && current.accountNumber);
+  const bankChanged = bankGiven && (current.bankCode !== bankCode || current.accountNumber !== accountNumber);
   const alreadyPending = current.pendingBankCode === bankCode && current.pendingAccountNumber === accountNumber;
-  if (bankChanged && !alreadyPending) {
+  // The first payout account a seller ever adds works like it does at registration: nothing to redirect yet, so no
+  // two-step code and no 24-hour wait. Changing an account that is already set keeps both.
+  const firstBank = bankChanged && !hadBank && !current.pendingBankEffectiveAt;
+  if (bankChanged && !firstBank && !alreadyPending) {
     if (!account.totpEnabledAt) throw new DomainError("two_step_required", "Turn on two-step sign-in in your account before changing your payout bank account.", 403);
     if (!code) throw new DomainError("code_required", "Enter the code from your authenticator app to change your bank account.", 401, { issues: [{ path: "code", message: "Enter your authenticator code" }] });
     await verifyCode(code);
   }
-  const effectiveAt = bankChanged ? (alreadyPending ? current.pendingBankEffectiveAt : new Date(Date.now() + BANK_CHANGE_HOLD_MS)) : null;
+  const effectiveAt = bankChanged && !firstBank ? (alreadyPending ? current.pendingBankEffectiveAt : new Date(Date.now() + BANK_CHANGE_HOLD_MS)) : null;
   await transaction(async (tx) => {
     await tx.vendorContact.update({
       where: { id: contactId },
@@ -122,12 +128,24 @@ export async function updateVendorProfile(account: Account, input: VendorProfile
         rcNumber: (input.rcNumber ?? "").trim().toUpperCase().replace(/\s+/g, "") || null,
         ownerName: input.ownerName?.trim() || null,
         email: input.email.trim().toLowerCase(),
-        ...(bankChanged
-          ? { pendingBankCode: bankCode, pendingAccountNumber: accountNumber, pendingBankEffectiveAt: effectiveAt }
-          : { pendingBankCode: null, pendingAccountNumber: null, pendingBankEffectiveAt: null }),
+        ...(firstBank
+          ? { bankCode, accountNumber, pendingBankCode: null, pendingAccountNumber: null, pendingBankEffectiveAt: null }
+          : bankChanged
+            ? { pendingBankCode: bankCode, pendingAccountNumber: accountNumber, pendingBankEffectiveAt: effectiveAt }
+            : bankGiven
+              ? { pendingBankCode: null, pendingAccountNumber: null, pendingBankEffectiveAt: null }
+              : {}),
       },
     });
-    if (bankChanged && !alreadyPending) {
+    if (firstBank) {
+      await notify(tx, {
+        accountId: account.id,
+        kind: "profile.bank",
+        title: "Your payout account was added",
+        body: `ProcureAI will check the account ending ${accountNumber.slice(-4)} whenever a buyer considers your quote. If this wasn't you, change your password now.`,
+        href: "/vendor",
+      });
+    } else if (bankChanged && !alreadyPending) {
       await notify(tx, {
         accountId: account.id,
         kind: "profile.bank",

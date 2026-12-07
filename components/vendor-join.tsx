@@ -334,6 +334,10 @@ export function VendorJoin({
   const [done, setDone] = useState<{ id: string; name: string } | null>(null);
   const [showPw, setShowPw] = useState(false);
   const [bankStatus, setBankStatus] = useState<BankStatus>({ state: "idle" });
+  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [back, setBack] = useState(false);
+  const [skipped, setSkipped] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     const bankCode = f.bankCode.trim();
@@ -394,6 +398,53 @@ export function VendorJoin({
     </div>
   );
 
+  // One short screen at a time. Payout details are optional: skipped, they are asked for again with the first quote.
+  const digits = f.phone.replace(/\D/g, "");
+  const anyPayout = Boolean(f.bankCode.trim() || f.accountNumber.trim() || f.ownerName.trim());
+  const payoutBad = anyPayout && (!f.bankCode.trim() || !/^\d{10}$/.test(f.accountNumber.trim()) || (!hasRc && f.ownerName.trim().split(/\s+/).filter(Boolean).length < 2));
+  const needs: string[][] = [
+    [f.businessName.trim().length < 2 ? "your business name" : "", f.sells.trim().length < 3 ? "what you sell" : "", f.city.trim().length < 2 ? "your city" : ""],
+    [
+      digits.length < 10 ? "your phone number" : "",
+      !/^\S+@\S+\.\S+$/.test(f.email.trim()) ? "a business email" : "",
+      !signedInEmail && f.password.length < 10 ? "a password of at least 10 characters" : "",
+    ],
+    [payoutBad ? "the bank, a 10-digit account number and the name on the account (or clear them to skip)" : "", bankStatus.state === "invalid" ? "a correct account number" : "", !f.consent ? "agreeing to the terms" : ""],
+  ];
+  const missing = (needs[step] ?? []).filter(Boolean);
+  const ready = missing.length === 0;
+  const started = step === 0 ? Boolean(f.businessName || f.sells || f.city) : step === 1 ? Boolean(f.phone || f.password) : anyPayout || f.consent;
+
+  // A refusal that belongs to an earlier screen takes the person back to it.
+  const stepOfPath = (path: string): 0 | 1 | 2 => (["businessName", "sells", "city"].includes(path) ? 0 : ["phone", "email", "password"].includes(path) ? 1 : 2);
+  const errorStep = Object.keys(issues).length ? Math.min(...Object.keys(issues).map(stepOfPath)) : null;
+  useEffect(() => {
+    if (errorStep !== null && errorStep < step) {
+      setBack(true);
+      setStep(errorStep as 0 | 1);
+    }
+  }, [errorStep, step, send.error]);
+  useEffect(() => {
+    heading.current?.focus();
+  }, [step]);
+  const go = (to: 0 | 1 | 2) => {
+    setBack(to < step);
+    setStep(to);
+  };
+  const submit = () => {
+    const { password, ...profile } = f;
+    setSkipped(!(f.bankCode.trim() && f.accountNumber.trim()));
+    void send.run(signedInEmail ? profile : { ...profile, password }).then((r) => {
+      if (r.ok) {
+        setFounding(r.data.foundingNumber);
+        setDone({ id: r.data.id, name: r.data.businessName });
+        // Stays on this page, so the layout's listener wouldn't see the new account until the next one. Signed out with a
+        // password, this request opened an account, so the event goes even if a replayed reply carried no cookie.
+        fireSignUpEvent(!signedInEmail && password ? "email" : undefined);
+      }
+    });
+  };
+
   return (
     <main id="main" className="phone">
       <div className="phone-logo">
@@ -411,6 +462,11 @@ export function VendorJoin({
             {done.name} is now in ProcureAI&apos;s vendor directory. When a buyer asks for what you sell, you get a link: just write your price and terms, the way you would on
             WhatsApp.
           </p>
+          {skipped ? (
+            <p className="note" style={{ fontSize: 14 }}>
+              <strong>One more thing to be chosen:</strong> add your payout account from your dashboard. Until then, ProcureAI asks for it with each quote, and a buyer can only choose you once it has been checked.
+            </p>
+          ) : null}
           <p className="note" style={{ fontSize: 14 }}>
             ProcureAI checks your business and bank account each time a buyer considers your quote. You&apos;re paid 30% as soon as the buyer&apos;s payment is confirmed, and the rest when delivery is confirmed. Your first 3 orders start with 10% while you build a track record.
           </p>
@@ -437,16 +493,9 @@ export function VendorJoin({
           style={{ paddingTop: 36, display: "grid", gap: 14 }}
           onSubmit={(e) => {
             e.preventDefault();
-            const { password, ...profile } = f;
-            void send.run(signedInEmail ? profile : { ...profile, password }).then((r) => {
-              if (r.ok) {
-                setFounding(r.data.foundingNumber);
-                setDone({ id: r.data.id, name: r.data.businessName });
-                // Stays on this page, so the layout's listener wouldn't see the new account until the next one. Signed out with a
-                // password, this request opened an account, so the event goes even if a replayed reply carried no cookie.
-                fireSignUpEvent(!signedInEmail && password ? "email" : undefined);
-              }
-            });
+            if (!ready) return;
+            if (step < 2) go((step + 1) as 1 | 2);
+            else submit();
           }}
         >
           <div className="label">{addingAnother ? "New business arm" : "For vendors"}</div>
@@ -464,7 +513,7 @@ export function VendorJoin({
               </p>
             </div>
           ) : null}
-          {addingAnother ? null : (
+          {addingAnother || step > 0 ? null : (
             <VendorShowcase
               businessName={f.businessName}
               city={f.city}
@@ -475,113 +524,151 @@ export function VendorJoin({
               }}
             />
           )}
-          {field("businessName", "Business name", { autoComplete: "organization" })}
-          {field("phone", "Phone (where buyers' requests reach you)", { type: "tel", inputMode: "tel", autoComplete: "tel", placeholder: "0803 412 7781" })}
-          {addingAnother ? (
-            <p className="note" style={{ margin: "-6px 0 0", fontSize: 13 }}>
-              Use the direct WhatsApp/phone number for this business arm.
-            </p>
-          ) : null}
-          <div className="field">
-            <label htmlFor="j-sells">What you sell</label>
-            <input
-              id="j-sells"
-              className="input"
-              value={f.sells}
-              onChange={set("sells")}
-              aria-invalid={Boolean(issues.sells)}
-              maxLength={400}
-              placeholder="e.g. Provisions & groceries, perfumes, sneakers, Indomie"
-            />
-            {issues.sells ? <span className="form-error" style={{ marginTop: 0 }}>{issues.sells}</span> : null}
-            <p className="note" style={{ margin: "2px 0 0", fontSize: 13 }}>
-              Focused shop or multi-item provisions store? Tap all that fit, then add specific brands or items.
-            </p>
-            <div className="vj-pills" role="group" aria-label="Shop type quick tags">
-              {SHOP_PRESETS.map((preset) => {
-                const on = activeTags.has(preset.toLowerCase());
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    aria-pressed={on}
-                    className={`vj-pill${on ? " on" : ""}`}
-                    onClick={() => setF((s) => ({ ...s, sells: togglePreset(s.sells, preset) }))}
-                  >
-                    {on ? `✓ ${preset}` : `+ ${preset}`}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          {field("city", "City", { autoComplete: "address-level2", placeholder: "Owerri" })}
-          {field("rcNumber", "CAC registration number (RC or BN, optional)", { placeholder: "RC1482093 or BN9976366", autoCapitalize: "characters" })}
-          {field("ownerName", hasRc ? "Full name on your bank account (optional)" : "Full name on your bank account", { autoComplete: "name", placeholder: "e.g. Ngozi Okafor" })}
-          <p className="note" style={{ margin: "-4px 0 0", fontSize: 13.5 }}>
-            {hasRc ? (
-              <span style={{ color: "var(--green)", fontWeight: 500 }}>
-                ✓ Verified registered business — unlocks unlimited order sizes, priority placement, and higher buyer trust.
-              </span>
-            ) : (
-              "No CAC yet? You can still start selling today and get paid straight to your bank. Adding an RC or BN anytime unlocks unlimited order sizes and priority with bigger buyers."
-            )}
+          <p className="flow-count" aria-live="polite" style={{ margin: "6px 0 0" }}>
+            Step {step + 1} of 3
           </p>
-          <div className="field">
-            <label htmlFor="j-bankCode">Bank</label>
-            <BankPicker banks={banks} value={f.bankCode} onChange={(bankCode) => setF((s) => ({ ...s, bankCode }))} invalid={Boolean(issues.bankCode)} />
-            {banksError ? <span className="form-error">{banksError}</span> : null}
-            {issues.bankCode ? <span className="form-error">{issues.bankCode}</span> : null}
+          <div className="flow-bars" aria-hidden="true" style={{ margin: 0 }}>
+            {[0, 1, 2].map((i) => (
+              <span key={i} className={i <= step ? "on" : ""} />
+            ))}
           </div>
-          {field("accountNumber", "Business account number", { inputMode: "numeric", pattern: "[0-9]*", maxLength: 10, autoComplete: "off" })}
-          <div aria-live="polite" style={{ marginTop: -6 }}>
-            {bankStatus.state === "checking" ? (
-              <p className="note" style={{ margin: 0, fontSize: 13 }}>Checking account with your bank…</p>
-            ) : bankStatus.state === "verified" ? (
-              <p className="note" style={{ margin: 0, fontSize: 13, color: "var(--green)", fontWeight: 600 }}>
-                ✓ Account confirmed: {bankStatus.accountName}
-              </p>
-            ) : bankStatus.state === "invalid" ? (
-              <p className="form-error" style={{ margin: 0 }}>{bankStatus.message}</p>
-            ) : bankStatus.state === "note" ? (
-              <p className="note" style={{ margin: 0, fontSize: 13 }}>{bankStatus.message}</p>
+          <div key={step} className={`flow-step ${back ? "from-left" : "from-right"}`}>
+            <h2 className="flow-sub" tabIndex={-1} ref={heading}>
+              {["Your business", "How buyers reach you", "Get paid (optional for now)"][step]}
+            </h2>
+
+            {step === 0 ? (
+              <>
+                {field("businessName", "Business name", { autoComplete: "organization" })}
+                <div className="field">
+                  <label htmlFor="j-sells">What you sell</label>
+                  <input
+                    id="j-sells"
+                    className="input"
+                    value={f.sells}
+                    onChange={set("sells")}
+                    aria-invalid={Boolean(issues.sells)}
+                    maxLength={400}
+                    placeholder="e.g. Provisions & groceries, perfumes, sneakers, Indomie"
+                  />
+                  {issues.sells ? <span className="form-error" style={{ marginTop: 0 }}>{issues.sells}</span> : null}
+                  <p className="note" style={{ margin: "2px 0 0", fontSize: 13 }}>
+                    Focused shop or multi-item provisions store? Tap all that fit, then add specific brands or items.
+                  </p>
+                  <div className="vj-pills" role="group" aria-label="Shop type quick tags">
+                    {SHOP_PRESETS.map((preset) => {
+                      const on = activeTags.has(preset.toLowerCase());
+                      return (
+                        <button key={preset} type="button" aria-pressed={on} className={`vj-pill${on ? " on" : ""}`} onClick={() => setF((s) => ({ ...s, sells: togglePreset(s.sells, preset) }))}>
+                          {on ? `✓ ${preset}` : `+ ${preset}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                {field("city", "City", { autoComplete: "address-level2", placeholder: "Owerri" })}
+              </>
+            ) : null}
+
+            {step === 1 ? (
+              <>
+                {field("phone", "Phone (where buyers' requests reach you)", { type: "tel", inputMode: "tel", autoComplete: "tel", placeholder: "0803 412 7781" })}
+                {addingAnother ? (
+                  <p className="note" style={{ margin: "-6px 0 0", fontSize: 13 }}>
+                    Use the direct WhatsApp/phone number for this business arm.
+                  </p>
+                ) : null}
+                {field("email", "Business email", { type: "email", inputMode: "email", autoComplete: "email" })}
+                {signedInEmail ? (
+                  <p className="note" style={{ margin: 0, fontSize: 14 }}>
+                    {addingAnother
+                      ? `This business joins your account (${signedInEmail}). You can switch between your businesses anytime from your dashboard.`
+                      : `This profile joins your account (${signedInEmail}).`}
+                  </p>
+                ) : (
+                  <>
+                    <div className="field">
+                      <label htmlFor="j-password">Choose a password (at least 10 characters)</label>
+                      <div className="pw-wrap">
+                        <input id="j-password" className="input" type={showPw ? "text" : "password"} autoComplete="new-password" value={f.password} onChange={set("password")} aria-invalid={Boolean(issues.password)} />
+                        <button type="button" className="pw-toggle" onClick={() => setShowPw((x) => !x)} aria-label={showPw ? "Hide password" : "Show password"} aria-pressed={showPw}>
+                          {showPw ? "Hide" : "Show"}
+                        </button>
+                      </div>
+                      {issues.password ? <span className="form-error" style={{ marginTop: 0 }}>{issues.password}</span> : null}
+                    </div>
+                    <p className="note" style={{ margin: 0, fontSize: 14 }}>
+                      Avoid your business name or email. You&apos;ll sign in with your business email and this password to see requests and change your details. Already have an account?{" "}
+                      <a href="/login?next=/vendors/join">Sign in first</a>.
+                    </p>
+                  </>
+                )}
+              </>
+            ) : null}
+
+            {step === 2 ? (
+              <>
+                <p className="note" style={{ margin: 0 }}>
+                  You can skip this and finish in a minute. ProcureAI asks for your payout account with your first quote, and you can add it any time from your dashboard. A buyer can only choose you once it has been checked.
+                </p>
+                {field("rcNumber", "CAC registration number (RC or BN, optional)", { placeholder: "RC1482093 or BN9976366", autoCapitalize: "characters" })}
+                <p className="note" style={{ margin: "-4px 0 0", fontSize: 13.5 }}>
+                  {hasRc ? (
+                    <span style={{ color: "var(--green)", fontWeight: 500 }}>✓ Verified registered business: unlocks unlimited order sizes, priority placement, and higher buyer trust.</span>
+                  ) : (
+                    "No CAC yet? You can still start selling today and get paid straight to your bank. Adding an RC or BN anytime unlocks unlimited order sizes and priority with bigger buyers."
+                  )}
+                </p>
+                <div className="field">
+                  <label htmlFor="j-bankCode">Bank</label>
+                  <BankPicker banks={banks} value={f.bankCode} onChange={(bankCode) => setF((s) => ({ ...s, bankCode }))} invalid={Boolean(issues.bankCode)} />
+                  {banksError ? <span className="form-error">{banksError}</span> : null}
+                  {issues.bankCode ? <span className="form-error">{issues.bankCode}</span> : null}
+                </div>
+                {field("accountNumber", "Business account number", { inputMode: "numeric", pattern: "[0-9]*", maxLength: 10, autoComplete: "off" })}
+                <div aria-live="polite" style={{ marginTop: -6 }}>
+                  {bankStatus.state === "checking" ? (
+                    <p className="note" style={{ margin: 0, fontSize: 13 }}>Checking account with your bank…</p>
+                  ) : bankStatus.state === "verified" ? (
+                    <p className="note" style={{ margin: 0, fontSize: 13, color: "var(--green)", fontWeight: 600 }}>✓ Account confirmed: {bankStatus.accountName}</p>
+                  ) : bankStatus.state === "invalid" ? (
+                    <p className="form-error" style={{ margin: 0 }}>{bankStatus.message}</p>
+                  ) : bankStatus.state === "note" ? (
+                    <p className="note" style={{ margin: 0, fontSize: 13 }}>{bankStatus.message}</p>
+                  ) : null}
+                </div>
+                {field("ownerName", hasRc ? "Full name on your bank account (optional)" : "Full name on your bank account", { autoComplete: "name", placeholder: "e.g. Ngozi Okafor" })}
+                <label className="check">
+                  <input type="checkbox" checked={f.consent} onChange={set("consent")} />
+                  <span>
+                    I agree to the <a href="/terms">terms</a> and <a href="/privacy">privacy policy</a>, and that ProcureAI can check this business and bank account whenever a buyer considers my quote.
+                  </span>
+                </label>
+                {issues.consent ? <span className="form-error">{issues.consent}</span> : null}
+              </>
             ) : null}
           </div>
-          {field("email", "Business email", { type: "email", inputMode: "email", autoComplete: "email" })}
-          {signedInEmail ? (
+
+          <div className="flow-actions">
+            {step > 0 ? (
+              <button type="button" className="btn-text" disabled={send.pending} onClick={() => go((step - 1) as 0 | 1)}>
+                Back
+              </button>
+            ) : (
+              <span />
+            )}
+            <button type="submit" className="btn" disabled={send.pending || !ready} aria-describedby="join-missing">
+              {send.pending ? <Spinner label={addingAnother ? "Adding business" : "Registering"} /> : step < 2 ? "Continue" : addingAnother ? "Add business arm" : "Register my business"}
+            </button>
+          </div>
+          {step === 2 && !anyPayout ? (
             <p className="note" style={{ margin: 0, fontSize: 14 }}>
-              {addingAnother
-                ? `This business joins your account (${signedInEmail}) — you can switch between your businesses anytime from your dashboard.`
-                : `This profile joins your account (${signedInEmail}).`}
+              Nothing to add yet? Just tick the box and register: you can add your payout account later.
             </p>
-          ) : (
-            <>
-              <div className="field">
-                <label htmlFor="j-password">Choose a password (at least 10 characters)</label>
-                <div className="pw-wrap">
-                  <input id="j-password" className="input" type={showPw ? "text" : "password"} autoComplete="new-password" value={f.password} onChange={set("password")} aria-invalid={Boolean(issues.password)} />
-                  <button type="button" className="pw-toggle" onClick={() => setShowPw((s) => !s)} aria-label={showPw ? "Hide password" : "Show password"} aria-pressed={showPw}>
-                    {showPw ? "Hide" : "Show"}
-                  </button>
-                </div>
-                {issues.password ? <span className="form-error" style={{ marginTop: 0 }}>{issues.password}</span> : null}
-              </div>
-              <p className="note" style={{ margin: 0, fontSize: 14 }}>
-                Avoid your business name or email. You&apos;ll sign in with your business email and this password to see requests and change your details. Already have an account?{" "}
-                <a href="/login?next=/vendors/join">Sign in first</a>.
-              </p>
-            </>
-          )}
-          <label className="check">
-            <input type="checkbox" checked={f.consent} onChange={set("consent")} />
-            <span>
-              I agree that ProcureAI can check this business and bank account whenever a buyer considers my quote, and to the <a href="/terms">terms</a> and{" "}
-              <a href="/privacy">privacy policy</a>.
-            </span>
-          </label>
-          {issues.consent ? <span className="form-error">{issues.consent}</span> : null}
-          <button type="submit" className="btn" style={{ marginTop: 8 }} disabled={send.pending || bankStatus.state === "invalid"}>
-            {send.pending ? <Spinner label={addingAnother ? "Adding business" : "Registering"} /> : addingAnother ? "Add business arm" : "Register my business"}
-          </button>
+          ) : null}
+          <p id="join-missing" className="note" style={{ fontSize: 14, margin: 0 }} aria-live="polite">
+            {started && !ready ? `Still needed: ${missing.join(", ")}.` : ""}
+          </p>
           <div aria-live="polite">{send.error && !Object.keys(issues).length ? <p className="form-error">{send.error.message}</p> : null}</div>
         </form>
       )}

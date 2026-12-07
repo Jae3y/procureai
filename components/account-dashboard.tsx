@@ -498,7 +498,9 @@ export function VendorProfileForm({
 }) {
   const router = useRouter();
   const [f, setF] = useState({ businessName: profile.businessName, sells: profile.sells, city: profile.city, rcNumber: profile.rcNumber, ownerName: profile.ownerName, bankCode: profile.bankCode, accountNumber: profile.accountNumber, email: profile.email, password: "", code: "" });
-  const bankChanging = f.bankCode !== profile.bankCode || f.accountNumber !== profile.accountNumber;
+  // No payout account yet: the first one takes effect straight away. Changing one that is set needs a code and waits 24 hours.
+  const noPayoutYet = !profile.bankCode && !profile.accountNumber;
+  const bankChanging = Boolean(f.bankCode && f.accountNumber) && (f.bankCode !== profile.bankCode || f.accountNumber !== profile.accountNumber);
   const [saved, setSaved] = useState(false);
   const send = useAction<typeof f>("/api/vendor/profile");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -511,6 +513,14 @@ export function VendorProfileForm({
       <p className="note" style={{ marginTop: 0 }}>
         Phone <span className="mono">{profile.phone}</span>. Changes apply to new quotes. Your business is checked again on every purchase, and an order already under way keeps the details that were checked.
       </p>
+      {noPayoutYet ? (
+        <div className="callout-codes" role="note" style={{ padding: "12px 14px", marginBottom: 14 }}>
+          <strong>Finish setup to be chosen.</strong>
+          <p className="note" style={{ margin: "6px 0 0", fontSize: 14 }}>
+            Add your payout account below. Until you do, ProcureAI asks for it with each quote, and a buyer can only choose you once your business and account have been checked.
+          </p>
+        </div>
+      ) : null}
       {pendingBank ? (
         <p className="form-error" role="status">
           Your payout account is changing to the one ending {pendingBank.accountEnding} on {pendingBank.effective}. If you didn&apos;t ask for this, change your password now: that cancels it.
@@ -549,7 +559,9 @@ export function VendorProfileForm({
         </div>
         <Field id="vp-account" label="Business account number" inputMode="numeric" maxLength={10} autoComplete="off" value={f.accountNumber} onChange={set("accountNumber")} error={issueFor(send.error, "accountNumber")} />
         <Field id="vp-email" label="Business email" type="email" value={f.email} onChange={set("email")} error={issueFor(send.error, "email")} />
-        {bankChanging ? (
+        {bankChanging && noPayoutYet ? (
+          <p className="note" style={{ margin: 0, fontSize: 14 }}>Your first payout account takes effect straight away. If you change it later, a new account waits 24 hours and needs your authenticator code.</p>
+        ) : bankChanging ? (
           twoStepOn ? (
             <>
               <p className="note" style={{ margin: 0, fontSize: 14 }}>For your safety, a new payout account takes effect 24 hours after you save it, and you&apos;ll be notified.</p>
