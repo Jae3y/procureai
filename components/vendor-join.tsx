@@ -24,7 +24,33 @@ type Fields = {
 
 const EMPTY: Fields = { businessName: "", phone: "", sells: "", city: "", rcNumber: "", ownerName: "", bankCode: "", accountNumber: "", email: "", consent: false, password: "" };
 
-const cleanBankName = (s: string) => s.replaceAll("&amp;", "&").replaceAll("&#38;", "&");
+const cleanBankName = (s: string) => s.replaceAll("&amp;", "&").replaceAll("&#38;", "&").trim();
+
+const POPULAR_BANKS: readonly RegExp[] = [
+  /^gtbank\b|^guaranty trust/i,
+  /^access bank/i,
+  /^zenith bank/i,
+  /^united bank for africa|\buba\b/i,
+  /^first bank/i,
+  /^opay\b/i,
+  /^kuda\b/i,
+  /^moniepoint\b/i,
+  /^palmpay\b/i,
+  /^fidelity bank/i,
+  /^wema bank/i,
+  /^stanbic ibtc/i,
+  /^fcmb\b|^first city monument/i,
+  /^sterling bank/i,
+  /^ecobank/i,
+  /^union bank/i,
+  /^polaris bank/i,
+];
+
+function bankRank(name: string): number {
+  const n = cleanBankName(name);
+  const idx = POPULAR_BANKS.findIndex((re) => re.test(n));
+  return idx === -1 ? POPULAR_BANKS.length : idx;
+}
 
 const SHOP_PRESETS = [
   "Provisions & groceries",
@@ -247,7 +273,8 @@ function BankPicker({
 
   const selected = banks.find((b) => b.code === value);
   const q = query.trim().toLowerCase();
-  const matches = q ? banks.filter((b) => cleanBankName(b.name).toLowerCase().includes(q)) : banks;
+  const ordered = [...banks].sort((a, b) => bankRank(a.name) - bankRank(b.name) || cleanBankName(a.name).localeCompare(cleanBankName(b.name)));
+  const matches = q ? ordered.filter((b) => cleanBankName(b.name).toLowerCase().includes(q)) : ordered;
   const label = banks.length === 0 ? "Bank list unavailable" : selected ? cleanBankName(selected.name) : "Choose your bank";
 
   return (
@@ -429,10 +456,15 @@ export function VendorJoin({
       setStep(errorStep as 0 | 1);
     }
   }, [errorStep, step, send.error]);
+  const didMount = useRef(false);
   useEffect(() => {
     trackStep("seller_step", { step });
   }, [step]);
   useEffect(() => {
+    if (!didMount.current) {
+      didMount.current = true;
+      return;
+    }
     heading.current?.focus();
   }, [step]);
   const go = (to: 0 | 1 | 2) => {
