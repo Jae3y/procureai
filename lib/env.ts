@@ -45,6 +45,14 @@ const EnvSchema = z
     AI_BACKUP_MODEL: z.string().min(1).default("openai/gpt-oss-120b"),
     /** AI calls running at once per provider. 2 suits the free tiers; a paid tier can take 8 or more. */
     AI_MAX_IN_FLIGHT: z.coerce.number().int().min(1).max(32).default(2),
+    /** Optional AWS credentials (for AWS Bedrock AI and S3 private photo storage). */
+    AWS_REGION: z.string().default("us-east-1"),
+    AWS_ACCESS_KEY_ID: z.string().default(""),
+    AWS_SECRET_ACCESS_KEY: z.string().default(""),
+    /** Private S3 bucket for listing and evidence photos. Preferred over Vercel Blob when set with AWS credentials. */
+    AWS_S3_BUCKET: z.string().default(""),
+    /** AWS Bedrock model ID (e.g. "us.amazon.nova-pro-v1:0"). Preferred primary AI when set with AWS credentials. */
+    AWS_BEDROCK_MODEL: z.string().default(""),
     APP_BASE_URL: z.url(),
     RECORD_SIGNING_SECRET: z.string().min(32, "use at least 32 random characters"),
     ADMIN_TOKEN: z.string().default(""),

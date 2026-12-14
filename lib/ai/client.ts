@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import { z } from "zod";
+import { bedrockEnabled, callBedrockJson } from "./bedrock";
 import { redactForAi } from "./redact";
 import { env } from "@/lib/env";
 import { log } from "@/lib/log";
@@ -48,6 +49,16 @@ type Provider = { key: string; baseUrl: string; model: string };
  */
 export async function chatJson<S extends z.ZodType>(opts: ChatOpts<S>): Promise<AiResult<z.output<S>>> {
   const e = env();
+  if (bedrockEnabled()) {
+    try {
+      return await withLane("aws-bedrock", () =>
+        callBedrockJson({ ...opts, makeError: (reason, message) => new AiUnavailableError(reason, message) }),
+      );
+    } catch (err) {
+      if (!(err instanceof AiUnavailableError) || !e.AI_API_KEY) throw err;
+      log.warn({ ai: { task: opts.task, error: err.message } }, "AWS Bedrock unavailable; trying the fallback AI provider");
+    }
+  }
   if (!e.AI_API_KEY) throw new AiUnavailableError("disabled", "AI_API_KEY is not set; using the rule-based parser");
   try {
     return await callProvider({ key: e.AI_API_KEY, baseUrl: e.AI_BASE_URL, model: e.AI_MODEL }, opts);
