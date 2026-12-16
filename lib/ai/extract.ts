@@ -21,14 +21,23 @@ const AiSpec = z.object({
 
 export type SpecResult = { draft: SpecDraft; parsedBy: "AI" | "FALLBACK"; model: string | null; note: string | null };
 
+/**
+ * The buyer is watching a spinner, so each provider gets one short attempt: retries against a hung
+ * provider once cost 60 s. When the rules already read every part, the AI has less time still.
+ */
+const WAIT_MS = { rulesComplete: 3_000, rulesIncomplete: 8_000 };
+
 export async function extractSpec(rawText: string, created: CivilDate): Promise<SpecResult> {
   const fallback = extractSpecFallback(rawText, created);
+  const rulesComplete = Object.values(fallback).every((v) => v !== null);
   try {
     const { data, model } = await chatJson({
       task: "extractSpec",
       system: EXTRACT_SPEC_SYSTEM,
       user: extractSpecUser(rawText, created),
       schema: AiSpec,
+      timeoutMs: rulesComplete ? WAIT_MS.rulesComplete : WAIT_MS.rulesIncomplete,
+      retries: 0,
     });
     const budgetKobo = data.budgetNaira === null ? null : jsonNumberToKobo(data.budgetNaira);
     const numbersOk =

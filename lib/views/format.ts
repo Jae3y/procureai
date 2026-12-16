@@ -14,9 +14,10 @@ export function lagosDay(d: Date): string {
 }
 
 /** For @db.Date values (UTC midnight): "23 October". */
-export function civilDay(d: Date | string): string {
+/** `from`: the year is added when the day falls in a different year from it. */
+export function civilDay(d: Date | string, from?: Date): string {
   const iso = typeof d === "string" ? d : d.toISOString().slice(0, 10);
-  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long" }).format(new Date(`${iso}T00:00:00Z`));
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: from && iso.slice(0, 4) !== String(from.getUTCFullYear()) ? "numeric" : undefined }).format(new Date(`${iso}T00:00:00Z`));
 }
 
 /** "5–15 October 2026" or "28 September – 3 October 2026" */

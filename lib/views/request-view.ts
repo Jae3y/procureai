@@ -240,7 +240,7 @@ export async function buildRequestView(requestId: string, opts: { includeInvites
       item: request.item,
       quantity: request.quantity.toLocaleString("en-NG"),
       budget: formatNaira(request.budgetKobo),
-      deadline: civilDay(request.deadline),
+      deadline: civilDay(request.deadline, request.createdAt),
     },
     specParsedBy: request.specParsedBy,
     directoryCount: shortlist(directory, request.item).length,

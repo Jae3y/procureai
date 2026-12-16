@@ -46,13 +46,15 @@ export async function callBedrockJson<S extends z.ZodType>(opts: {
   user: string;
   schema: S;
   timeoutMs?: number;
+  retries?: number;
   makeError: (reason: "disabled" | "timeout" | "http" | "invalid-output", message: string) => Error;
 }): Promise<{ data: z.output<S>; model: string }> {
   const modelId = env().AWS_BEDROCK_MODEL;
   const client = bedrockClient();
   let lastErr: Error | undefined;
 
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  const attempts = 1 + (opts.retries ?? 2);
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     const started = performance.now();
     try {
       const res = await client.send(
@@ -95,7 +97,7 @@ export async function callBedrockJson<S extends z.ZodType>(opts: {
       if (nonRetryable) throw lastErr;
     }
 
-    if (attempt < 3) {
+    if (attempt < attempts) {
       const throttled = lastErr?.message.includes("Throttling") ?? false;
       await new Promise((r) => setTimeout(r, (throttled ? 1_200 : 300) * attempt + randomInt(0, 200)));
     }

@@ -49,7 +49,7 @@ export const POST = route({ name: "requests.create", input: Body, idempotent: tr
             item: d.item,
             quantity: d.quantity?.toLocaleString("en-NG") ?? null,
             budget: d.budgetKobo !== null ? formatNaira(d.budgetKobo) : null,
-            deadline: d.deadline ? civilDay(d.deadline) : null,
+            deadline: d.deadline ? civilDay(d.deadline, new Date()) : null,
           },
         },
       };

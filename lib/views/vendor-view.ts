@@ -97,7 +97,7 @@ export async function buildVendorView(token: string): Promise<VendorView> {
     itemLine: itemPhrase(request.quantity, request.item),
     rows: [
       { label: "Quantity", value: request.quantity.toLocaleString("en-NG") },
-      { label: "Deliver by", value: civilDay(request.deadline) },
+      { label: "Deliver by", value: civilDay(request.deadline, request.createdAt) },
     ],
     terms:
       share === NEW_SELLER_STAGE1_BP
