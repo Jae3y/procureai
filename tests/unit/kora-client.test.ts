@@ -95,6 +95,42 @@ describe("Kora client — empty basic bank list (Kora's sandbox returns [])", ()
   });
 });
 
+describe("Kora client — the basic bank list doesn't answer", () => {
+  const fresh = () => new KoraClient({ baseUrl: double.baseUrl, secretKey: double.secretKey, publicKey: double.publicKey, simulateIdentity: false, timeoutMs: 300, sleep: async () => undefined });
+
+  it("the picker uses the payout list after one failed try, and doesn't ask again straight away", async () => {
+    const client = fresh();
+    double.next("GET /identities/ng/banks", { status: 503 });
+    const list = await client.bankPickerList();
+    expect(list.source).toBe("payout");
+    expect(list.banks).toContainEqual({ name: "Guaranty Trust Bank", code: "058" });
+    expect((await client.bankPickerList()).source).toBe("payout");
+    expect(double.callsTo("GET /identities/ng/banks")).toBe(1);
+  });
+
+  it("a timeout counts as no answer", async () => {
+    const client = new KoraClient({
+      baseUrl: double.baseUrl,
+      secretKey: double.secretKey,
+      publicKey: double.publicKey,
+      simulateIdentity: false,
+      fetchImpl: (input, init) => (input.includes("/identities/ng/banks") ? Promise.reject(new DOMException("timed out", "TimeoutError")) : fetch(input, init)),
+    });
+    expect((await client.bankPickerList()).source).toBe("payout");
+  });
+
+  it("an account check still goes to Kora's own lookup", async () => {
+    double.next("GET /identities/ng/banks", { status: 503 });
+    const acct = await fresh().verifyBankAccountBasic({ accountNumber: "0123456789", bankCode: "058", consent: true });
+    expect(acct.data.account_details.name).toBe("MICHAEL JOHN DOE");
+  });
+
+  it("a rejected key is still an error, not a fallback", async () => {
+    double.next("GET /identities/ng/banks", { status: 401, body: { status: false, message: "Unauthorized" } });
+    await expect(fresh().bankPickerList()).rejects.toBeInstanceOf(KoraAuthError);
+  });
+});
+
 describe("Kora client — retry policy", () => {
   it("retries a 5xx twice, then succeeds", async () => {
     double.next("GET /balances", { status: 502 });
