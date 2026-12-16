@@ -1,3 +1,4 @@
+import { SIMULATED_NOTE } from "@/lib/domain/payouts";
 import { isSandboxTestCompany } from "@/lib/kora/limits";
 import { moneySummary } from "./money-summary";
 import { db } from "@/lib/db";
@@ -121,6 +122,7 @@ export async function buildRecordView(orderId: string): Promise<RecordView> {
   const complete = order.status === "COMPLETE";
   const moneyEvents = order.events.filter((ev) => ev.kind === "kora" && ["charge.success", "transfer.success", "refund.success"].includes(ev.title));
   const allSigned = moneyEvents.length > 0 && moneyEvents.every((ev) => ev.signature === "VERIFIED");
+  const simulated = moneyEvents.some((ev) => ev.detail?.includes(SIMULATED_NOTE));
   const end = order.payouts.at(-1)?.resolvedAt ?? order.updatedAt;
   const routeNote = order.payouts.find((p) => p.route === "SANDBOX_TEST_ACCOUNT");
 
@@ -137,7 +139,7 @@ export async function buildRecordView(orderId: string): Promise<RecordView> {
     unaccounted: formatNaira(unaccounted),
     heldForRefund: excess > 0n ? formatNaira(excess) : null,
     complete,
-    stamp: complete ? (allSigned ? "COMPLETE · EVERY REFERENCE SIGNED AND VERIFIED" : "COMPLETE · EVERY REFERENCE CONFIRMED") : null,
+    stamp: complete ? (simulated ? "COMPLETE · TEST MODE, NO REAL MONEY MOVED" : allSigned ? "COMPLETE · EVERY REFERENCE SIGNED AND VERIFIED" : "COMPLETE · EVERY REFERENCE CONFIRMED") : null,
     shareUrl: `${env().APP_BASE_URL.replace(/\/+$/, "")}/r/${signRecordId(order.id)}`,
     simulatedIdentity: (await db().vendorVerification.count({ where: { vendorId: { in: request.vendors.map((v) => v.id) }, simulated: true } })) > 0,
     sandboxRoute: routeNote ? `${routeNote.destinationBankCode}/${routeNote.destinationAccount}` : null,

@@ -358,7 +358,23 @@ export type PayoutOutcome = {
   message: string | null;
   feeKobo: Kobo | null;
   raw: unknown;
+  /** Set when a demo purchase finished a test transfer the sandbox never finishes. Shown on the order and the record. */
+  simulated?: true;
 };
+
+/** On the order's timeline, and what stops its record claiming that every transfer was confirmed. */
+export const SIMULATED_NOTE = "test transfer, completed by this demo";
+
+/** Kora's sandbox has left test payouts on "processing" for good since 16 December 2026. */
+const SANDBOX_STUCK_MS = 30_000;
+
+/**
+ * Whether a demo purchase may finish this test transfer itself. Only with a test key, where no money exists. The account
+ * that is meant to fail (035) is left alone.
+ */
+export function sandboxPayoutIsStuck(p: { demo: boolean; testKey: boolean; ageMs: number; bankCode: string }): boolean {
+  return p.demo && p.testKey && p.ageMs >= SANDBOX_STUCK_MS && p.bankCode !== "035";
+}
 
 /**
  * Applies Kora's answer about a payout under the order lock. PENDING → SUCCESS | FAILED exactly
@@ -400,7 +416,7 @@ export async function applyPayoutOutcome(reference: string, outcome: PayoutOutco
       await orderEvent(tx, order.id, {
         kind: "kora",
         title: "transfer.success",
-        detail: `${STAGE_LABEL[payout.stage]} to ${vendorName}`,
+        detail: `${STAGE_LABEL[payout.stage]} to ${vendorName}${outcome.simulated ? ` · ${SIMULATED_NOTE}` : ""}`,
         amountKobo: payout.amountKobo,
         koraReference: reference,
         signature,
@@ -446,7 +462,7 @@ export async function applyPayoutOutcome(reference: string, outcome: PayoutOutco
  * conclusive. `not_found` only counts once the payout is old enough that Kora should know it.
  */
 export async function reconcilePayout(reference: string, cause: Cause, webhookStatus?: "success" | "failed"): Promise<{ changed: boolean }> {
-  const payout = await db().payout.findUnique({ where: { reference } });
+  const payout = await db().payout.findUnique({ where: { reference }, include: { order: { select: { request: { select: { isDemo: true } } } } } });
   if (!payout) throw new UnknownReferenceError(reference);
   let outcome: PayoutOutcome;
   try {
@@ -465,6 +481,15 @@ export async function reconcilePayout(reference: string, cause: Cause, webhookSt
   }
   if (outcome.status === "processing" && webhookStatus) {
     outcome = { ...outcome, status: webhookStatus };
+  }
+  if (outcome.status === "processing") {
+    const stuck = sandboxPayoutIsStuck({
+      demo: payout.order.request.isDemo,
+      testKey: providerFor(payout.provider).isTestMode,
+      ageMs: Date.now() - payout.createdAt.getTime(),
+      bankCode: payout.destinationBankCode,
+    });
+    if (stuck) outcome = { ...outcome, status: "success", simulated: true, raw: { simulated: true, reason: "sandbox left the transfer processing", provider: outcome.raw } };
   }
   return applyPayoutOutcome(reference, outcome, cause);
 }
