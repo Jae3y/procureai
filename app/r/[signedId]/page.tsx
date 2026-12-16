@@ -3,6 +3,7 @@ import { RecordActions } from "@/components/record-actions";
 import { PageMessage } from "@/components/states";
 import { Logo } from "@/components/ui";
 import { verifyRecordId } from "@/lib/crypto";
+import { NotFoundError } from "@/lib/domain/errors";
 import { buildRecordView } from "@/lib/views/record-view";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,11 @@ export default async function RecordPage({ params }: { params: Promise<{ signedI
   const { signedId } = await params;
   const orderId = verifyRecordId(signedId);
   if (!orderId) return <PageMessage title="Record not found." body="This record link isn't valid. Ask whoever shared it for the full link." />;
-  const r = await buildRecordView(orderId);
+  const r = await buildRecordView(orderId).catch((err: unknown) => {
+    if (err instanceof NotFoundError) return null;
+    throw err;
+  });
+  if (!r) return <PageMessage title="Record not found." body="This purchase record is no longer available." />;
   const trailColor = r.complete ? "var(--green)" : "var(--pending)";
 
   return (

@@ -51,6 +51,16 @@ describe("pay-in creation", () => {
     const payIn = await openPayIn(f.order.id, f.order.amountKobo, "initial", user);
     expect(payIn.reference).toBe(`PA-${f.order.id}-R2`);
   });
+
+  it("still opens an account when earlier refusals used up both plain references", async () => {
+    const f = await makeOrderFixture();
+    const refused = { status: 409, body: { status: false, code: "AA021", message: "duplicate payment reference", data: null } };
+    double.next("POST /charges/bank-transfer", refused);
+    double.next("POST /charges/bank-transfer", refused);
+    const payIn = await openPayIn(f.order.id, f.order.amountKobo, "initial", user);
+    expect(payIn.reference).toMatch(new RegExp(`^PA-${f.order.id}-R3-[0-9a-f]{6}$`));
+    expect(await status(f.order.id)).toBe("AWAITING_PAYMENT");
+  });
 });
 
 describe("truthful amounts — the re-query beats the webhook", () => {

@@ -44,7 +44,8 @@ export const koraProvider: PaymentProvider = {
       narration: i.narration,
       notificationUrl: env().KORA_WEBHOOK_URL,
       metadata: i.metadata,
-      autoComplete: false,
+      // `auto_complete: false` is not sent: since 16 Dec 2026 Kora's sandbox refuses it with 409 "An error occurred while
+      // generating account number" and burns the reference. Without it a test payment completes by itself.
     });
     const a = r.data.bank_account;
     return {

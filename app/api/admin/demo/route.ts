@@ -2,6 +2,7 @@ import { z } from "zod";
 import { skipDeliveryWait } from "@/lib/domain/delivery";
 import { corruptSignature, payAccount, recheckNow, replayWebhook, retryStage, setPayoutRoute, suppressNextWebhook, underpay } from "@/lib/demo/actions";
 import { koraHealth, latestReplayableEvent, prepareShowcase, resetDemo } from "@/lib/demo/presenter";
+import { KoraServerError } from "@/lib/kora/errors";
 import { db } from "@/lib/db";
 import { setSetting } from "@/lib/domain/settings";
 import { DomainError } from "@/lib/domain/errors";
@@ -45,7 +46,12 @@ export const POST = route<z.output<typeof Body>>({ name: "admin.demo", input: Bo
   if (!env().DEMO_MODE) throw new DomainError("demo_off", "Demo controls are off (DEMO_MODE=false).", 403);
   switch (input.action) {
     case "pay": {
-      const r = await payAccount(input.orderId);
+      const r = await payAccount(input.orderId).catch((err: unknown) => {
+        if (err instanceof KoraServerError) return null;
+        throw err;
+      });
+      // Kora's sandbox can't always send a transfer on request, but its test charges also complete on their own.
+      if (!r) return { body: { message: "This test payment confirms by itself, usually within 2 minutes. Keep this page open." } };
       return { body: { message: `Sandbox transfer of ${formatNaira(r.credited)} sent to ${r.account}.` } };
     }
     case "underpay": {
