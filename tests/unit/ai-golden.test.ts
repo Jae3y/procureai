@@ -153,7 +153,7 @@ describe("golden — AI path, fenced by the server", () => {
     expect(r.quote.flags).toContain("contains_instructions");
   });
 
-  it("retries twice, then falls back (AI timeout → fallback parse)", async () => {
+  it("asks once, then falls back to the rules: a buyer is waiting (AI timeout → fallback parse)", async () => {
     const counter = { n: 0 };
     setAiFetchForTests(async () => {
       counter.n++;
@@ -162,18 +162,19 @@ describe("golden — AI path, fenced by the server", () => {
       throw e;
     });
     const r = await normalizeQuote(GOLDEN[0]?.reply ?? "", spec, CREATED);
-    expect(counter.n).toBe(3);
+    expect(counter.n).toBe(1);
     expect(r.parsedBy).toBe("FALLBACK");
     expect(r.note).toMatch(/AI timed out/);
     expect(r.quote.unitPriceKobo).toBe(420_000n);
   });
 
-  it("recovers on the third attempt after two 5xx", async () => {
+  it("reads the price by the rules, without retrying, when the AI answers 5xx", async () => {
     const counter = { n: 0 };
-    scriptedModel(() => (counter.n <= 2 ? new Response("upstream down", { status: 503 }) : honest["4200 per shirt all in, pay half now"]), counter);
+    scriptedModel(() => new Response("upstream down", { status: 503 }), counter);
     const r = await normalizeQuote("4200 per shirt all in, pay half now", spec, CREATED);
-    expect(counter.n).toBe(3);
-    expect(r.parsedBy).toBe("AI");
+    expect(counter.n).toBe(1);
+    expect(r.parsedBy).toBe("FALLBACK");
+    expect(r.quote.unitPriceKobo).toBe(420_000n);
   });
 
   it("extractSpec: numbers the buyer didn't write are rejected", async () => {

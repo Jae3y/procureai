@@ -139,6 +139,9 @@ export function rankFallback(spec: Spec, quotes: RankQuote[]): Omit<RankResult, 
   return { rankedQuoteIds: ranked, chosenQuoteId: chosen.id, reasoning: sentences.join(" ") };
 }
 
+/** The buyer is watching "Checking…", and the rules already have a ranking: each provider gets one attempt this long. */
+const RANK_WAIT_MS = 6_000;
+
 export async function reviewAndRank(spec: Spec, quotes: RankQuote[]): Promise<RankResult> {
   const fallback = rankFallback(spec, quotes);
   const ids = new Set(quotes.map((q) => q.id));
@@ -162,6 +165,8 @@ export async function reviewAndRank(spec: Spec, quotes: RankQuote[]): Promise<Ra
         })),
       }),
       schema: AiRank,
+      timeoutMs: RANK_WAIT_MS,
+      retries: 0,
     });
 
     const reject = (note: string): RankResult => ({ ...fallback, parsedBy: "FALLBACK", model: null, note });

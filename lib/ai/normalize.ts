@@ -32,6 +32,9 @@ function toKobo(n: number | null): Kobo | null {
   return n === null ? null : jsonNumberToKobo(n);
 }
 
+/** One attempt per provider. When the rules already found the price, the AI only polishes, so it has less time. */
+const WAIT_MS = { priceRead: 4_000, priceMissing: 10_000 };
+
 export async function normalizeQuote(rawReply: string, spec: Spec, created: CivilDate): Promise<QuoteResult> {
   const fallback = normalizeQuoteFallback(rawReply, spec, created);
   try {
@@ -40,6 +43,8 @@ export async function normalizeQuote(rawReply: string, spec: Spec, created: Civi
       system: NORMALIZE_SYSTEM,
       user: normalizeUser(rawReply, created, spec.quantity, spec.item),
       schema: AiQuote,
+      timeoutMs: fallback.unitPriceKobo !== null ? WAIT_MS.priceRead : WAIT_MS.priceMissing,
+      retries: 0,
     });
 
     const unit = toKobo(data.unitPriceNaira);
