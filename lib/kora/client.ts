@@ -69,6 +69,8 @@ type CallSpec<S extends z.ZodType> = {
   query?: Record<string, string | number | undefined>;
   schema: S;
   retry: RetryPolicy;
+  /** Shorter than the client default, for calls a page waits on. */
+  timeoutMs?: number;
   /** Identity calls: log only reference/id_type, never the payload. */
   sensitive?: boolean;
   /** Kora authenticates a few utility endpoints with the PUBLIC key (real sandbox, Oct 2026). */
@@ -90,6 +92,10 @@ export type KoraClientOptions = {
   sleep?: (ms: number) => Promise<void>;
 };
 
+/** A page waits on the bank list and there is a second list to use, so one short try is enough. */
+const BANK_LIST_TIMEOUT_MS = 4_000;
+/** After a failed try, go straight to the second list for this long. */
+const BANK_LIST_RETRY_AFTER_MS = 5 * 60_000;
 const RETRYABLE_ATTEMPTS = 3; // 1 try + 2 retries
 
 function defaultSleep(ms: number) {
@@ -138,6 +144,7 @@ export class KoraClient {
   private readonly fetchImpl: FetchLike;
   private readonly sleep: (ms: number) => Promise<void>;
   private basicBanksCache: { at: number; banks: IdentityBank[] } | undefined;
+  private basicBanksDownUntil = 0;
 
   constructor(opts: KoraClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
@@ -171,6 +178,7 @@ export class KoraClient {
     for (const [k, v] of Object.entries(spec.query ?? {})) {
       if (v !== undefined) url.searchParams.set(k, String(v));
     }
+    const timeoutMs = spec.timeoutMs ?? this.timeoutMs;
     const maxAttempts = spec.retry === "safe" ? RETRYABLE_ATTEMPTS : 1;
     const bodyText = spec.body === undefined ? undefined : serializeKoraBody(spec.body);
     const errInit = (extra: Partial<KoraErrorInit> = {}): KoraErrorInit => ({
@@ -196,13 +204,13 @@ export class KoraClient {
             ...(bodyText !== undefined ? { "Content-Type": "application/json" } : {}),
           },
           ...(bodyText !== undefined ? { body: bodyText } : {}),
-          signal: AbortSignal.timeout(this.timeoutMs),
+          signal: AbortSignal.timeout(timeoutMs),
         });
       } catch (e) {
         const latencyMs = Math.round(performance.now() - started);
         const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
         lastError = new KoraTimeoutError(
-          timedOut ? `${spec.endpoint} timed out after ${this.timeoutMs}ms` : `${spec.endpoint} network error: ${describeNetworkError(e)}`,
+          timedOut ? `${spec.endpoint} timed out after ${timeoutMs}ms` : `${spec.endpoint} network error: ${describeNetworkError(e)}`,
           errInit(),
         );
         log.warn({ kora: { koraCallId, endpoint: spec.endpoint, attempt, latencyMs, error: lastError.message } }, "kora network failure");
@@ -321,29 +329,39 @@ export class KoraClient {
   async listIdentityBanks(type: "basic" | "premium"): Promise<KoraResult<IdentityBank[]>> {
     const spec = { endpoint: `GET /identities/ng/banks?type=${type}`, schema: IdentityBanks };
     if (this.simulateIdentity && type === "basic") return this.simulated(spec, "banks-basic", "basic");
-    return this.call({ ...spec, method: "GET", path: "/identities/ng/banks", query: { type }, retry: "safe" });
+    return this.call({ ...spec, method: "GET", path: "/identities/ng/banks", query: { type }, retry: "never", timeoutMs: Math.min(this.timeoutMs, BANK_LIST_TIMEOUT_MS) });
   }
 
   /**
    * Cached basic list (1h). Pre-validates bank codes. Kora's sandbox answers with an empty list
    * (6 Oct 2026); an empty answer is not cached, so a fixed list is picked up on the next call.
+   * When Kora's identity service doesn't answer (16 Dec 2026), this is also an empty list, for 5 minutes.
    */
   async basicIdentityBanks(): Promise<IdentityBank[]> {
     const fresh = this.basicBanksCache && Date.now() - this.basicBanksCache.at < 3_600_000;
     if (fresh) return this.basicBanksCache?.banks ?? [];
-    const res = await this.listIdentityBanks("basic");
+    if (Date.now() < this.basicBanksDownUntil) return [];
+    let res: KoraResult<IdentityBank[]>;
+    try {
+      res = await this.listIdentityBanks("basic");
+    } catch (err) {
+      if (!(err instanceof KoraTimeoutError || err instanceof KoraServerError)) throw err;
+      this.basicBanksDownUntil = Date.now() + BANK_LIST_RETRY_AFTER_MS;
+      log.warn({ kora: { endpoint: err.endpoint, error: err.message } }, "Kora's basic identity bank list did not answer");
+      return [];
+    }
     if (res.data.length > 0) this.basicBanksCache = { at: Date.now(), banks: res.data };
     return res.data;
   }
 
   /**
    * Banks for the vendor's payout-account picker: Kora's basic identity list, or — when Kora returns
-   * that list empty — Kora's payout bank list, which uses the same CBN codes. The caller labels it.
+   * that list empty or doesn't answer — Kora's payout bank list, which uses the same CBN codes. The caller labels it.
    */
   async bankPickerList(): Promise<{ banks: IdentityBank[]; source: "identity" | "payout" }> {
     const identity = await this.basicIdentityBanks();
     if (identity.length > 0) return { banks: identity, source: "identity" };
-    log.warn({ kora: { endpoint: "GET /identities/ng/banks?type=basic" } }, "Kora's basic identity bank list is empty; using the payout bank list");
+    log.warn({ kora: { endpoint: "GET /identities/ng/banks?type=basic" } }, "Kora's basic identity bank list is empty or unavailable; using the payout bank list");
     const payout = await this.listPayoutBanks();
     return { banks: payout.data.map((b) => ({ name: b.name, code: b.code })), source: "payout" };
   }
@@ -367,7 +385,7 @@ export class KoraClient {
     const banks = await this.basicIdentityBanks();
     if (banks.length === 0) {
       // Nothing to check against (Kora's sandbox returns []); Kora's own lookup below still rejects a bad code.
-      log.warn({ kora: { endpoint, bankCode: input.bankCode } }, "Kora's basic identity bank list is empty; skipping the bank-code pre-check");
+      log.warn({ kora: { endpoint, bankCode: input.bankCode } }, "Kora's basic identity bank list is empty or unavailable; skipping the bank-code pre-check");
     } else if (!banks.some((b) => b.code === input.bankCode)) {
       // Premium and basic code lists differ (e.g. GTB is 058 basic / 000013 premium). Never mix.
       throw new KoraValidationError(`bank code ${input.bankCode} is not on Kora's basic identity bank list`, {
