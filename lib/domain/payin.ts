@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { db, transaction, type Tx } from "@/lib/db";
 import { buyerPaysKobo } from "./fees";
 import { env } from "@/lib/env";
@@ -79,8 +80,10 @@ export async function openPayIn(
   const requestKobo = !e.ENABLE_CHECKOUT_REDIRECT && amountKobo > cap ? cap : amountKobo;
 
   let sequence = await nextSequence(orderId);
-  for (let attempt = 0; attempt < 2; attempt++, sequence++) {
-    const reference = payInReference(orderId, sequence, kind);
+  for (let attempt = 0; attempt < 3; attempt++, sequence++) {
+    // The third try gets a one-off suffix. Kora also uses up a reference when it refuses a charge, and those never reach
+    // our table, so counting alone would pick the same used reference on every later retry and leave the order stuck.
+    const reference = payInReference(orderId, sequence, kind) + (attempt > 1 ? `-${randomBytes(3).toString("hex")}` : "");
     try {
       const metadata = { orderId, orderNumber: String(order.number), kind };
       const accountName = `ProcureAI / PA-${String(order.number).padStart(4, "0")}`;
@@ -159,7 +162,7 @@ export async function openPayIn(
         return payIn;
       });
     } catch (err) {
-      if (isProviderError(err) && err.kind === "duplicate_reference" && attempt === 0) {
+      if (isProviderError(err) && err.kind === "duplicate_reference" && attempt < 2) {
         log.warn({ orderId, reference, provider: provider.id }, "charge reference already exists at the provider; opening a replacement account");
         continue;
       }
