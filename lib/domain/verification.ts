@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import type { Vendor, VendorVerification } from "@/lib/generated/prisma/client";
-import { isProviderError, payments, type ProviderError } from "@/lib/payments";
+import { isProviderError, type ProviderError } from "@/lib/payments";
+import { identityFor } from "@/lib/payments/demo-identity";
 import { log } from "@/lib/log";
 import { type CacOutcome, matchAccountOwner, matchVendor } from "./matching";
 import { DomainError, NotFoundError } from "./errors";
@@ -81,8 +82,8 @@ async function verifyByAccountOwner(
   v: Vendor,
   d: { bankCode: string; accountNumber: string; consent: boolean },
   signature: TimelineSignature,
+  k: ReturnType<typeof identityFor>,
 ): Promise<VerifyOutcome> {
-  const k = payments();
   let accountName: string | null = null;
   let accountReference: string | null = null;
   let rawAccount: unknown = null;
@@ -142,7 +143,7 @@ export async function verifyVendors(requestId: string): Promise<VerifyOutcome[]>
   if (vendors.length === 0) throw new DomainError("no_quotes", "No vendor has replied with business details yet.", 409);
 
   await db().request.update({ where: { id: requestId }, data: { status: "VERIFYING" } });
-  const k = payments();
+  const k = identityFor(request);
   const signature = k.identitySimulated ? "SIMULATED" : "API";
   const outcomes: VerifyOutcome[] = [];
 
@@ -153,7 +154,7 @@ export async function verifyVendors(requestId: string): Promise<VerifyOutcome[]>
     const consent = Boolean(v.consentAt);
     try {
       if (!rc) {
-        outcomes.push(await verifyByAccountOwner(requestId, v, { bankCode, accountNumber, consent }, signature));
+        outcomes.push(await verifyByAccountOwner(requestId, v, { bankCode, accountNumber, consent }, signature, k));
         continue;
       }
       let cac: CacOutcome;

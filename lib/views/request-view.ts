@@ -297,7 +297,7 @@ export async function buildRequestView(requestId: string, opts: { includeInvites
       }),
     isDemo: request.isDemo,
     canAddVendors: !request.isDemo && request.status === "COLLECTING",
-    simulatedIdentity: env().SIMULATE_IDENTITY,
+    simulatedIdentity: env().SIMULATE_IDENTITY || request.isDemo,
     koraSandbox: env().koraMode === "test",
     aiEnabled: Boolean(env().AI_API_KEY),
   };
