@@ -83,15 +83,28 @@ export async function GET(_req: Request, ctx: { params: Promise<{ signedId: stri
                 )),
               )
             : null}
-          {row(
-            "4 · Checks",
-            r.checks.map((c) => (
+          {row("4 · Checks", [
+            ...r.checks.map((c) => (
               <div key={c.text + c.ref} style={{ display: "flex", justifyContent: "space-between", fontSize: 15 }}>
                 <span>{c.text}</span>
                 <span style={{ color: tone(c.tone) }}>{c.ref}</span>
               </div>
             )),
-          )}
+            ...(r.checksNote
+              ? [
+                  <span key="note" style={{ color: MUTED, fontSize: 13, lineHeight: 1.5 }}>
+                    {r.checksNote}
+                  </span>,
+                ]
+              : []),
+            ...(r.simulatedIdentity
+              ? [
+                  <span key="simulated" style={{ alignSelf: "flex-start", border: `2px dashed ${INK}`, borderRadius: 6, padding: "4px 10px", fontSize: 12 }}>
+                    SIMULATED IDENTITY
+                  </span>,
+                ]
+              : []),
+          ])}
           {row(
             "5 · Money",
             [

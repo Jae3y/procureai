@@ -1,5 +1,5 @@
 import { SIMULATED_NOTE } from "@/lib/domain/payouts";
-import { isSandboxTestCompany } from "@/lib/kora/limits";
+import { isSandboxTestCompany, KORA_SANDBOX_TEST_COMPANY } from "@/lib/kora/limits";
 import { moneySummary } from "./money-summary";
 import { db } from "@/lib/db";
 import { NotFoundError } from "@/lib/domain/errors";
@@ -26,6 +26,8 @@ export type RecordView = {
   quotes: Array<{ label: string; name: string; each: string; status: "Not verified" | "Chosen" | "Verified" | "Not checked"; struck: boolean }>;
   why: string[];
   checks: Array<{ text: string; ref: string; tone: "green" | "red" }>;
+  /** Explains the checks when the registry answered with Kora's test company; null on real lookups. */
+  checksNote: string | null;
   money: Array<{ label: string; amount: string; ref: string; tone: "green" | "red" | "ink" }>;
   unaccounted: string;
   heldForRefund: string | null;
@@ -78,6 +80,7 @@ export async function buildRecordView(orderId: string): Promise<RecordView> {
     });
 
   const checks: RecordView["checks"] = [];
+  let usedTestCompany = false;
   for (const v of request.vendors) {
     const ver = latest.get(v.id);
     if (!ver) continue;
@@ -85,7 +88,12 @@ export async function buildRecordView(orderId: string): Promise<RecordView> {
       checks.push({ text: `${v.label.replace("Vendor ", "")} · ${v.name ?? v.label} · bank-verified seller`, ref: ver.accountReference ?? "", tone: "green" });
       if (v.id === order.vendorId) checks.push({ text: "The bank confirmed the payout account is in the seller's own name", ref: ver.accountReference ?? "", tone: "green" });
     } else if (ver.verdict === "VERIFIED") {
-      checks.push({ text: `${v.label.replace("Vendor ", "")} · ${ver.registeredName ?? v.name ?? v.label} · ${ver.rcNumber} · ${ver.companyStatus ? ver.companyStatus.charAt(0) + ver.companyStatus.slice(1).toLowerCase() : ""}${isSandboxTestCompany(ver.rcNumber) ? " · Test company (sandbox)" : ""}`, ref: ver.cacReference ?? "", tone: "green" });
+      const status = ver.companyStatus ? ver.companyStatus.charAt(0) + ver.companyStatus.slice(1).toLowerCase() : "";
+      // The test registry answers every passing lookup with its one company, so name the vendor the buyer saw.
+      const testCompany = isSandboxTestCompany(ver.rcNumber);
+      usedTestCompany ||= testCompany;
+      const who = testCompany ? `${v.name ?? v.label} · Kora test company ${ver.rcNumber}` : `${ver.registeredName ?? v.name ?? v.label} · ${ver.rcNumber}`;
+      checks.push({ text: `${v.label.replace("Vendor ", "")} · ${who} · ${status}`, ref: ver.cacReference ?? "", tone: "green" });
       if (v.id === order.vendorId) {
         checks.push({
           text: ver.matchMethod === "COMPANY" ? "Payout account is in the company's name" : "Payout account owner is a director",
@@ -99,17 +107,19 @@ export async function buildRecordView(orderId: string): Promise<RecordView> {
   }
 
   const money: RecordView["money"] = [];
+  // A non-breaking space keeps "16 December" together when a narrow money row wraps.
+  const day = (d: Date) => lagosDay(d).replaceAll(" ", "\u00a0");
   for (const p of order.payIns.filter((x) => x.status === "SUCCESS")) {
-    money.push({ label: `Paid in · ${lagosDay(p.creditedAt ?? p.createdAt)}`, amount: formatNaira(p.amountAcceptedKobo), ref: p.reference, tone: "green" });
+    money.push({ label: `Paid in · ${day(p.creditedAt ?? p.createdAt)}`, amount: formatNaira(p.amountAcceptedKobo), ref: p.reference, tone: "green" });
   }
   for (const p of order.payouts) {
     const partsInStage = new Set(order.payouts.filter((x) => x.stage === p.stage).map((x) => x.part)).size;
     const stage = `${p.stage === "STAGE_1" ? "Stage 1" : "Stage 2"}${partsInStage > 1 ? ` (part ${p.part} of ${partsInStage})` : ""}`;
-    if (p.status === "SUCCESS") money.push({ label: `${stage} to vendor · ${lagosDay(p.resolvedAt ?? p.createdAt)}`, amount: formatNaira(p.amountKobo), ref: p.reference, tone: "green" });
+    if (p.status === "SUCCESS") money.push({ label: `${stage} to vendor · ${day(p.resolvedAt ?? p.createdAt)}`, amount: formatNaira(p.amountKobo), ref: p.reference, tone: "green" });
     if (p.status === "FAILED") money.push({ label: `${stage} attempt failed, nothing sent`, amount: formatNaira(p.amountKobo), ref: p.reference, tone: "red" });
   }
   for (const r of order.refunds.filter((x) => x.status === "SUCCESS")) {
-    money.push({ label: `Refunded to buyer · ${lagosDay(r.resolvedAt ?? r.createdAt)}`, amount: formatNaira(r.amountKobo), ref: r.reference, tone: "ink" });
+    money.push({ label: `Refunded to buyer · ${day(r.resolvedAt ?? r.createdAt)}`, amount: formatNaira(r.amountKobo), ref: r.reference, tone: "ink" });
   }
 
   const { held, fees, unaccounted } = moneySummary(order);
@@ -135,6 +145,9 @@ export async function buildRecordView(orderId: string): Promise<RecordView> {
     quotes,
     why: rec ? splitSentences(rec.reasoning) : [],
     checks,
+    checksNote: usedTestCompany
+      ? `Sandbox: Kora's test registry has only one company, ${KORA_SANDBOX_TEST_COMPANY.name} (${KORA_SANDBOX_TEST_COMPANY.rcNumber}). Vendors that show that number were checked against the test company, not a registration of their own.`
+      : null,
     money,
     unaccounted: formatNaira(unaccounted),
     heldForRefund: excess > 0n ? formatNaira(excess) : null,

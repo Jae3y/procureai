@@ -106,9 +106,14 @@ export default async function RecordPage({ params }: { params: Promise<{ signedI
                     </span>
                     {c.text}
                   </span>
-                  <span className={c.tone}>{c.ref}</span>
+                  <span className={c.tone} style={{ marginLeft: "auto" }}>{c.ref}</span>
                 </div>
               ))}
+              {r.checksNote ? (
+                <p className="note" style={{ margin: 0, fontSize: 13 }}>
+                  {r.checksNote}
+                </p>
+              ) : null}
               {r.simulatedIdentity ? (
                 <span className="sim-badge" style={{ justifySelf: "start", marginTop: 6 }}>
                   SIMULATED IDENTITY

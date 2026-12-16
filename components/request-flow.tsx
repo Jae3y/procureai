@@ -329,7 +329,7 @@ function VendorRow({ c, index, simulated, sandbox }: { c: CheckRow; index: numbe
               <div className="vfact" style={{ animationDelay: "700ms" }}>
                 <span className="green" aria-hidden="true">✓</span>
                 <span>
-                  Registered as {c.registeredName}{" "}
+                  {sandbox && isSandboxTestCompany(c.rcNumber) ? "Checked against Kora’s test company" : `Registered as ${c.registeredName}`}{" "}
                   <span className="mono muted" style={{ fontSize: 14 }}>
                     {c.rcNumber}
                   </span>
