@@ -18,7 +18,7 @@ const checks: Check[] = [
   { item: "Demo mode off", raw: e.DEMO_MODE, ok: e.DEMO_MODE === "false", fix: "Set DEMO_MODE=false (the live key refuses to run with it on)." },
   { item: "Real identity checks", raw: e.SIMULATE_IDENTITY, ok: e.SIMULATE_IDENTITY !== "true", fix: "Set SIMULATE_IDENTITY=false." },
   { item: "Admin token", raw: e.ADMIN_TOKEN, ok: (e.ADMIN_TOKEN ?? "").length >= 24, fix: "Set ADMIN_TOKEN to 24+ random characters." },
-  { item: "Cron secret", raw: e.CRON_SECRET, ok: (e.CRON_SECRET ?? "").length >= 16, fix: "Set CRON_SECRET and send it from the 10-minute cron job." },
+  { item: "Cron secret", raw: e.CRON_SECRET, ok: (e.CRON_SECRET ?? "").length >= 16, fix: "Set CRON_SECRET; Vercel Cron (vercel.json) sends it every minute." },
   { item: "Email sending", raw: e.RESEND_API_KEY, ok: Boolean(e.RESEND_API_KEY), fix: "Create a Resend account, verify procureai.com.ng, set RESEND_API_KEY." },
   { item: "Webhook on the custom domain", raw: e.KORA_WEBHOOK_URL, ok: (e.KORA_WEBHOOK_URL ?? "").startsWith("https://procureai.com.ng/"), fix: "Point KORA_WEBHOOK_URL and the Kora dashboard webhook at https://procureai.com.ng/api/webhooks/kora." },
   { item: "Fees switched on", raw: e.FEES_ENABLED, ok: e.FEES_ENABLED === "true", fix: "After the provider's written rate card, updated terms and the lawyer's review: set FEES_ENABLED=true (new real purchases only)." },
