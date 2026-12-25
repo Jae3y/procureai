@@ -112,6 +112,20 @@ const EnvSchema = z
     BLOB_READ_WRITE_TOKEN: z.string().default(""),
     /** Sentry error reports (free plan is enough). Off until set; looks like https://<key>@o123.ingest.sentry.io/456. */
     SENTRY_DSN: z.string().default(""),
+    /**
+     * ComplyAdvantage Mesh (ComplyLaunch) — sanctions, PEPs & adverse media screening for vendors and directors.
+     * Keep raw Mesh data internal only; surface only ProcureAI's own screening decision to buyers/vendors.
+     */
+    COMPLYADVANTAGE_API_KEY: z.string().default(""),
+    COMPLYADVANTAGE_CLIENT_ID: z.string().default(""),
+    COMPLYADVANTAGE_BASE_URL: z.url().default("https://api.mesh.complyadvantage.com"),
+    COMPLYADVANTAGE_CONFIGURATION_ID: z.string().default("01a2ac8f-4d81-7920-a298-aa032610d4c2"),
+    COMPLYADVANTAGE_WEBHOOK_SECRET: z.string().default(""),
+    /** Infobip Startup Tribe — SMS & WhatsApp notifications/OTP. Off until API key and base URL are set. */
+    INFOBIP_API_KEY: z.string().default(""),
+    INFOBIP_BASE_URL: z.string().default(""),
+    INFOBIP_SMS_SENDER: z.string().default("ProcureAI"),
+    INFOBIP_WHATSAPP_SENDER: z.string().default(""),
     /** After the vendor marks an order delivered, the buyer has this long to report a problem before Stage 2 releases by itself. */
     /**
      * Bearer token for GET /api/internal/growth-stats (daily aggregate counts for the owner's local Growth Engine).

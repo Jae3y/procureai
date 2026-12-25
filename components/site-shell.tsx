@@ -3,6 +3,7 @@ import { analyticsConfigured } from "@/lib/analytics/consent";
 import { hasPosts } from "@/lib/blog";
 import { COMPANY_LINE } from "@/lib/legal";
 import { CookieChoices } from "./consent-banner";
+import { InfobipTribeBadge } from "./infobip-badge";
 import { Logo } from "./ui";
 
 /** The frame for account, vendor and legal pages: logo, a few links, and the footer with the legal pages. */
@@ -33,7 +34,10 @@ export function SiteShell({ signedIn, children }: { signedIn: boolean; children:
       </header>
       {children}
       <footer className="site-foot">
-        <span>ProcureAI · {COMPANY_LINE}</span>
+        <span style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+          <span>ProcureAI · {COMPANY_LINE}</span>
+          <InfobipTribeBadge />
+        </span>
         <span style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
           <Link href="/help">Help</Link>
           <Link href="/guides">Guides</Link>

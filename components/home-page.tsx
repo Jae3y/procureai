@@ -7,6 +7,7 @@ import type { ExampleRequest } from "@/lib/examples";
 import { analyticsConfigured } from "@/lib/analytics/consent";
 import { AchievementsBanner } from "./achievements-banner";
 import { CookieChoices } from "./consent-banner";
+import { InfobipTribeBadge } from "./infobip-badge";
 import { COMPANY_LINE } from "@/lib/legal";
 import { Logo } from "./ui";
 
@@ -743,7 +744,10 @@ export function HomePage({ signedIn = false, examples, hasBlog = false }: { sign
 
       <footer className="home-foot" style={{ borderTop: "1px solid var(--hairline)" }}>
         <div style={{ maxWidth: "var(--max)", margin: "0 auto", padding: "40px var(--gutter)", display: "flex", justifyContent: "space-between", gap: 24, flexWrap: "wrap", font: "400 14px/1.5 var(--font-body)", color: "var(--muted)" }}>
-          <span>ProcureAI · {COMPANY_LINE}</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+            <span>ProcureAI · {COMPANY_LINE}</span>
+            <InfobipTribeBadge />
+          </span>
           <span style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
             <Link href="/demo" style={{ color: "var(--muted)" }}>
               Demo scenario
