@@ -1,5 +1,7 @@
 import { db } from "@/lib/db";
 import type { Vendor, VendorVerification } from "@/lib/generated/prisma/client";
+import { isComplyAdvantageConfigured, screenVendorAndDirectors } from "@/lib/compliance/complyadvantage";
+import { alertOwner } from "@/lib/notify/alerts";
 import { isProviderError, type ProviderError } from "@/lib/payments";
 import { identityFor } from "@/lib/payments/demo-identity";
 import { log } from "@/lib/log";
@@ -28,6 +30,53 @@ export type VerifyOutcome = {
 };
 
 const NOT_FOUND = "Company registration could not be verified.";
+const COMPLIANCE_FAILED = "This seller did not pass ProcureAI's compliance check.";
+
+/**
+ * Runs ProcureAI's internal compliance screening for a verified, non-simulated vendor.
+ * Never exposes third-party screening provider details or raw data to buyers/vendors.
+ */
+async function runComplianceGate(
+  requestId: string,
+  v: Vendor,
+  simulated: boolean,
+  input: { companyName?: string | null; rcNumber?: string | null; directors?: Array<{ name: string }>; ownerName?: string | null },
+): Promise<{ flagged: boolean }> {
+  if (simulated || !isComplyAdvantageConfigured()) return { flagged: false };
+  const summary = await screenVendorAndDirectors({ vendorId: v.id, ...input });
+  if (summary.decision === "FLAGGED") {
+    await requestEvent(requestId, {
+      kind: "error",
+      title: "compliance.check",
+      detail: `${v.label} · ${COMPLIANCE_FAILED}`,
+    });
+    void alertOwner(
+      `compliance-flag-${v.id}`,
+      "Seller flagged by compliance check",
+      [`Vendor ${v.label} (id: ${v.id}) on request ${requestId} was flagged and blocked from verification.`],
+    );
+    return { flagged: true };
+  }
+  if (summary.decision === "REVIEW") {
+    await requestEvent(requestId, {
+      kind: "kora",
+      title: "compliance.review",
+      detail: `${v.label} · additional internal review noted`,
+    });
+    void alertOwner(
+      `compliance-review-${v.id}`,
+      "Seller needs compliance review",
+      [`Vendor ${v.label} (id: ${v.id}) on request ${requestId} returned a review alert. Inspect in the compliance dashboard before releasing large payouts.`],
+    );
+  } else if (summary.decision === "CLEAR") {
+    await requestEvent(requestId, {
+      kind: "kora",
+      title: "compliance.check",
+      detail: `${v.label} · passed ProcureAI's compliance check`,
+    });
+  }
+  return { flagged: false };
+}
 
 /**
  * A company's CAC record changes rarely, and each lookup costs money. A FOUND result from the same provider is
@@ -97,6 +146,12 @@ async function verifyByAccountOwner(
     rawAccount = e.body ?? { error: e.toJSON() };
   }
   const match = matchAccountOwner(accountName, v.ownerName, v.name);
+  const compliance =
+    match.verdict === "VERIFIED"
+      ? await runComplianceGate(requestId, v, k.identitySimulated, { companyName: v.name, ownerName: v.ownerName ?? accountName })
+      : { flagged: false };
+  const finalVerdict = compliance.flagged ? "FAILED" : match.verdict;
+  const finalReason = compliance.flagged ? COMPLIANCE_FAILED : match.failureReason;
   const verification = await db().vendorVerification.create({
     data: {
       vendorId: v.id,
@@ -113,8 +168,8 @@ async function verifyByAccountOwner(
       matchMethod: match.matchMethod,
       matchScoreBp: match.matchScoreBp,
       matchedPerson: null,
-      verdict: match.verdict,
-      failureReason: match.failureReason,
+      verdict: finalVerdict,
+      failureReason: finalReason,
       simulated: k.identitySimulated,
       rawCac: toJson({ skipped: "no CAC registration number; checked by bank account owner" }),
       rawAccount: rawAccount === null ? undefined : toJson(rawAccount),
@@ -214,6 +269,17 @@ export async function verifyVendors(requestId: string): Promise<VerifyOutcome[]>
       }
 
       const match = matchVendor(cac, accountName);
+      const compliance =
+        match.verdict === "VERIFIED" && cac.found
+          ? await runComplianceGate(requestId, v, k.identitySimulated, {
+              companyName: cac.registeredName,
+              rcNumber: rc,
+              directors: cac.keyPersonnel,
+              ownerName: v.ownerName,
+            })
+          : { flagged: false };
+      const finalVerdict = compliance.flagged ? "FAILED" : match.verdict;
+      const finalReason = compliance.flagged ? COMPLIANCE_FAILED : match.failureReason;
       const verification = await db().vendorVerification.create({
         data: {
           vendorId: v.id,
@@ -230,8 +296,8 @@ export async function verifyVendors(requestId: string): Promise<VerifyOutcome[]>
           matchMethod: match.matchMethod,
           matchScoreBp: match.matchScoreBp,
           matchedPerson: match.matchedPerson,
-          verdict: match.verdict,
-          failureReason: match.failureReason,
+          verdict: finalVerdict,
+          failureReason: finalReason,
           simulated: k.identitySimulated,
           rawCac: toJson(rawCac),
           rawAccount: rawAccount === null ? undefined : toJson(rawAccount),

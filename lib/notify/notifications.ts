@@ -2,6 +2,8 @@ import { db, type Tx } from "@/lib/db";
 import { env } from "@/lib/env";
 import type { Order, OrderStatus } from "@/lib/generated/prisma/client";
 import { log } from "@/lib/log";
+import { isInfobipConfigured, sendInfobipNotification } from "@/lib/messaging/infobip";
+import { decryptHandoverCode } from "@/lib/crypto";
 import { emailEnabled, sendEmail } from "./email";
 
 /**
@@ -116,29 +118,87 @@ export async function notifyMessage(tx: Tx, order: Pick<Order, "id" | "requestId
   });
 }
 
-/** Sends the email copy of recent notifications. Each row is claimed first, so two passes can't send it twice. */
+const INFOBIP_ALERT_KINDS = new Set([
+  "order.HELD",
+  "order.STAGE_1_PAID",
+  "order.RELEASED",
+  "order.COMPLETE",
+  "order.DISPUTED",
+  "order.REFUNDED",
+  "order.PAYOUT_FAILED",
+  "order.UNDERPAID",
+  "order.delivered",
+]);
+
+/**
+ * Sends the buyer's 6-digit delivery handover code over WhatsApp/SMS via Infobip.
+ * Strictly buyer-only (never sent to the vendor), non-blocking, and safe when unconfigured.
+ */
+export async function notifyBuyerHandoverCode(orderId: string): Promise<void> {
+  if (!isInfobipConfigured()) return;
+  try {
+    const order = await db().order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        number: true,
+        handoverCodeCipher: true,
+        request: { select: { item: true, buyerId: true } },
+      },
+    });
+    if (!order?.handoverCodeCipher) return;
+    const buyerAccount = await db().account.findUnique({
+      where: { buyerId: order.request.buyerId },
+      select: { phone: true },
+    });
+    if (!buyerAccount?.phone) return;
+    const code = decryptHandoverCode(order.id, order.handoverCodeCipher);
+    const orderTag = `PA-${String(order.number).padStart(4, "0")}`;
+    await sendInfobipNotification({
+      to: buyerAccount.phone,
+      text: `ProcureAI (${orderTag}): Your delivery handover code for ${order.request.item} is ${code}. Share it with the vendor ONLY after inspecting your goods.`,
+    });
+  } catch (err) {
+    log.warn({ err, orderId }, "infobip handover code send failed");
+  }
+}
+
+/** Sends the email copy (and WhatsApp/SMS copy via Infobip for key order events) of recent notifications. */
 export async function flushNotificationEmails(limit = 20): Promise<{ sent: number; failed: number }> {
-  if (!emailEnabled()) return { sent: 0, failed: 0 };
+  if (!emailEnabled() && !isInfobipConfigured()) return { sent: 0, failed: 0 };
   const since = new Date(Date.now() - EMAIL_MAX_AGE_MS);
   const due = await db().notification.findMany({
     where: { emailedAt: null, createdAt: { gte: since } },
     orderBy: { createdAt: "asc" },
     take: limit,
-    include: { account: { select: { email: true, deletionRequestedAt: true } } },
+    include: { account: { select: { email: true, phone: true, deletionRequestedAt: true } } },
   });
   let sent = 0;
   let failed = 0;
   for (const n of due) {
     const { count } = await db().notification.updateMany({ where: { id: n.id, emailedAt: null }, data: { emailedAt: new Date() } });
     if (count === 0) continue;
-    const ok = await sendEmail({
-      to: n.account.email,
-      subject: n.title,
-      content: { heading: n.title, paragraphs: [n.body], ...(n.href ? { button: { label: "Open ProcureAI", url: `${env().APP_BASE_URL}${n.href}` } } : {}) },
-    }).catch((err: unknown) => {
-      log.error({ err, notification: n.id }, "email send failed");
-      return false;
-    });
+    const ok = emailEnabled()
+      ? await sendEmail({
+          to: n.account.email,
+          subject: n.title,
+          content: { heading: n.title, paragraphs: [n.body], ...(n.href ? { button: { label: "Open ProcureAI", url: `${env().APP_BASE_URL}${n.href}` } } : {}) },
+        }).catch((err: unknown) => {
+          log.error({ err, notification: n.id }, "email send failed");
+          return false;
+        })
+      : true;
+
+    if (n.account.phone && isInfobipConfigured() && (INFOBIP_ALERT_KINDS.has(n.kind) || n.kind.startsWith("ops."))) {
+      const link = n.href ? ` ${env().APP_BASE_URL}${n.href}` : "";
+      await sendInfobipNotification({
+        to: n.account.phone,
+        text: `ProcureAI: ${n.title} — ${n.body}${link}`,
+      }).catch((err: unknown) => {
+        log.warn({ err, notification: n.id }, "infobip notification send failed");
+      });
+    }
+
     if (ok) {
       sent += 1;
     } else {

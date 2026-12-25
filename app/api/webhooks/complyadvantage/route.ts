@@ -1,7 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import { ComplyAdvantageWebhookSchema } from "@/lib/compliance/complyadvantage";
 import { env } from "@/lib/env";
+import { runAfterResponse } from "@/lib/http/after";
 import { log, withLogContext } from "@/lib/log";
+import { alertOwner } from "@/lib/notify/alerts";
 
 /**
  * POST /api/webhooks/complyadvantage
@@ -51,15 +53,36 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       const { event_type, event, external_identifier, case_identifier, risk_level } = parsed.data;
+      const eventName = event_type ?? event ?? "unknown";
       log.info(
         {
-          event: event_type ?? event ?? "unknown",
+          event: eventName,
           externalIdentifier: external_identifier ?? null,
           caseIdentifier: case_identifier ?? null,
           riskLevel: risk_level ?? null,
         },
         "complyadvantage webhook accepted",
       );
+
+      const normalizedRisk = (risk_level ?? "").toUpperCase();
+      const isMonitoringAlert =
+        normalizedRisk === "HIGH" ||
+        normalizedRisk === "CRITICAL" ||
+        /monitored|risk_level_increased|risk level increased/i.test(eventName);
+
+      if (isMonitoringAlert && (external_identifier || case_identifier)) {
+        const ref = external_identifier ?? case_identifier ?? "unknown";
+        runAfterResponse("complyadvantage-ops-alert", async () => {
+          await alertOwner(
+            `compliance-webhook-${ref}`,
+            "Ongoing compliance monitoring alert",
+            [
+              `Event: ${eventName}${normalizedRisk ? ` (risk: ${normalizedRisk})` : ""}.`,
+              `Reference: ${ref}. Review the case in Mesh before approving or releasing any pending payouts.`,
+            ],
+          );
+        });
+      }
 
       return Response.json({ received: true }, { status: 200 });
     } catch (err) {

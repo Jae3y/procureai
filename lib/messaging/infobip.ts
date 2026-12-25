@@ -1,4 +1,3 @@
-import "server-only";
 import { env } from "@/lib/env";
 import { log } from "@/lib/log";
 
@@ -9,9 +8,57 @@ import { log } from "@/lib/log";
 
 export type InfobipSendResult = {
   sent: boolean;
+  channel?: "whatsapp" | "sms";
   messageId: string | null;
   error?: string;
 };
+
+/**
+ * Normalizes Nigerian and international phone numbers to digits-only E.164 (e.g. "2348034127781")
+ * required by Infobip SMS & WhatsApp APIs. Returns null for empty or invalid numbers.
+ */
+export function normalizePhoneForInfobip(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const digits = raw.replace(/\D+/g, "");
+  if (!digits) return null;
+  // Local Nigerian mobile: 08034127781 -> 2348034127781
+  if (digits.length === 11 && digits.startsWith("0")) {
+    return `234${digits.slice(1)}`;
+  }
+  // International E.164 digits (10 to 15 digits)
+  if (digits.length >= 10 && digits.length <= 15) {
+    return digits;
+  }
+  return null;
+}
+
+/**
+ * Sends a transactional notification with automatic channel fallback:
+ * tries WhatsApp first when INFOBIP_WHATSAPP_SENDER is configured, then falls back to SMS.
+ * Never throws so messaging outages or $0 balance never disrupt money or order flows.
+ */
+export async function sendInfobipNotification(input: {
+  to: string | null | undefined;
+  text: string;
+}): Promise<InfobipSendResult> {
+  if (!isInfobipConfigured()) {
+    return { sent: false, messageId: null, error: "Infobip is not configured" };
+  }
+  const normalized = normalizePhoneForInfobip(input.to);
+  if (!normalized) {
+    return { sent: false, messageId: null, error: "Invalid phone number" };
+  }
+
+  const e = env();
+  if (e.INFOBIP_WHATSAPP_SENDER) {
+    const wa = await sendInfobipWhatsAppText({ to: normalized, text: input.text });
+    if (wa.sent) return { ...wa, channel: "whatsapp" };
+    log.warn({ error: wa.error }, "infobip whatsapp failed; falling back to sms");
+  }
+
+  const sms = await sendInfobipSms({ to: normalized, text: input.text });
+  return { ...sms, channel: "sms" };
+}
 
 export function isInfobipConfigured(): boolean {
   const e = env();

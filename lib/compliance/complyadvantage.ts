@@ -1,4 +1,3 @@
-import "server-only";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import { log } from "@/lib/log";
@@ -58,6 +57,11 @@ export function isComplyAdvantageConfigured(): boolean {
 }
 
 let cachedToken: { value: string; expiresAt: number } | null = null;
+
+/** Test hook: clear cached bearer token between unit tests. */
+export function resetComplyAdvantageTokenCache(): void {
+  cachedToken = null;
+}
 
 async function getAccessToken(): Promise<string> {
   const e = env();
@@ -214,4 +218,103 @@ export async function screenEntity(input: ScreenEntityInput): Promise<ScreeningR
     log.warn({ err, entityType: parsed.type }, "complyadvantage screening error");
     return { decision: "UNAVAILABLE", internalReference: null, checked: false };
   }
+}
+
+const MAX_DIRECTORS_TO_SCREEN = 5;
+
+export function splitPersonName(fullName: string): { firstName: string; lastName: string } | null {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return null;
+  return {
+    firstName: parts[0]!.slice(0, 128),
+    lastName: parts.slice(1).join(" ").slice(0, 128),
+  };
+}
+
+const DECISION_RANK: Record<ScreeningDecision, number> = {
+  UNAVAILABLE: 0,
+  CLEAR: 1,
+  REVIEW: 2,
+  FLAGGED: 3,
+};
+
+export type VendorScreeningSummary = {
+  /** Aggregate ProcureAI-internal decision — NEVER expose third-party screening details. */
+  decision: ScreeningDecision;
+  checkedCount: number;
+  internalReferences: string[];
+};
+
+/**
+ * Screens a verified vendor (company) and up to 5 of its CAC directors (or sole owner)
+ * against ProcureAI's active Mesh screening configuration.
+ * Returns only ProcureAI's aggregate internal decision.
+ */
+export async function screenVendorAndDirectors(input: {
+  vendorId: string;
+  companyName?: string | null;
+  rcNumber?: string | null;
+  directors?: Array<{ name: string }>;
+  ownerName?: string | null;
+}): Promise<VendorScreeningSummary> {
+  if (!isComplyAdvantageConfigured()) {
+    return { decision: "UNAVAILABLE", checkedCount: 0, internalReferences: [] };
+  }
+
+  const tasks: Promise<ScreeningResult>[] = [];
+
+  if (input.companyName && input.companyName.trim().length > 0) {
+    tasks.push(
+      screenEntity({
+        type: "company",
+        externalIdentifier: `vendor:${input.vendorId}`,
+        legalName: input.companyName.trim().slice(0, 255),
+        country: "NG",
+        ...(input.rcNumber ? { registrationNumber: input.rcNumber.trim().slice(0, 100) } : {}),
+      }),
+    );
+  }
+
+  const peopleNames = (input.directors ?? [])
+    .map((d) => d.name)
+    .concat(input.ownerName ? [input.ownerName] : []);
+  const seen = new Set<string>();
+  let idx = 0;
+  for (const rawName of peopleNames) {
+    if (idx >= MAX_DIRECTORS_TO_SCREEN) break;
+    const key = rawName.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    const split = splitPersonName(rawName);
+    if (!split) continue;
+    seen.add(key);
+    const currentIndex = idx++;
+    tasks.push(
+      screenEntity({
+        type: "person",
+        externalIdentifier: `director:${input.vendorId}:${currentIndex}`,
+        firstName: split.firstName,
+        lastName: split.lastName,
+        country: "NG",
+      }),
+    );
+  }
+
+  if (tasks.length === 0) {
+    return { decision: "UNAVAILABLE", checkedCount: 0, internalReferences: [] };
+  }
+
+  const results = await Promise.all(tasks);
+  let worst: ScreeningDecision = "UNAVAILABLE";
+  let checkedCount = 0;
+  const internalReferences: string[] = [];
+
+  for (const r of results) {
+    if (r.checked) checkedCount += 1;
+    if (r.internalReference) internalReferences.push(r.internalReference);
+    if (DECISION_RANK[r.decision] > DECISION_RANK[worst]) {
+      worst = r.decision;
+    }
+  }
+
+  return { decision: worst, checkedCount, internalReferences };
 }

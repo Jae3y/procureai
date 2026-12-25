@@ -8,6 +8,7 @@ import { log } from "@/lib/log";
 import { formatNaira, type Kobo } from "@/lib/money";
 import { DomainError, NotFoundError, UnknownReferenceError } from "./errors";
 import { issueHandoverCode } from "./handover";
+import { notifyBuyerHandoverCode } from "@/lib/notify/notifications";
 import { recordApiEvent, toJson } from "./kora-events";
 import { dispatchStage } from "./payouts";
 import { type Cause, lockOrder, transition } from "./state";
@@ -354,7 +355,10 @@ export async function runFollowUp(result: ApplyResult, cause: Cause): Promise<vo
   const f = result.followUp;
   if (!f) return;
   try {
-    if (f.kind === "DISPATCH_STAGE_1") await dispatchStage(result.orderId, "STAGE_1", cause);
+    if (f.kind === "DISPATCH_STAGE_1") {
+      await dispatchStage(result.orderId, "STAGE_1", cause);
+      void notifyBuyerHandoverCode(result.orderId);
+    }
     if (f.kind === "TOP_UP" && f.shortfallKobo > 0n) await ensureOpenPayIn(result.orderId, f.shortfallKobo, "top-up", cause);
     if (f.kind === "NEXT_INSTALMENT" && f.remainingKobo > 0n) await ensureOpenPayIn(result.orderId, f.remainingKobo, "instalment", cause);
   } catch (err) {
