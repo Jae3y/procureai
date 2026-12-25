@@ -19,26 +19,58 @@ import { jsonText } from "./idempotency";
 const SAFETY_RECHECK_MS = 15_000;
 const STREAM_TICK_MS = 60_000;
 const URGENT_TICK_MS = 10_000;
+// Gracefully close SSE streams before Vercel's 300 s maxDuration so EventSource reconnects cleanly
+// (using `retry: 2000`) instead of logging a Task timed out after 300 seconds error.
+const MAX_STREAM_MS = 240_000;
 let lastTick = 0;
 
 export function sseResponse(opts: {
   req: Request;
   channel: `order:${string}` | `request:${string}`;
   snapshot: () => Promise<{ cursor: string; data: unknown }>;
+  maxStreamMs?: number;
 }): Response {
   const encoder = new TextEncoder();
   let closed = false;
   let unsubscribe: (() => void) | null = null;
+  let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
+  let maxTimer: NodeJS.Timeout | null = null;
   const timers: NodeJS.Timeout[] = [];
+
+  const cleanup = (closeStream = false) => {
+    if (closed) return;
+    closed = true;
+    for (const t of timers) clearInterval(t);
+    if (maxTimer) {
+      clearTimeout(maxTimer);
+      maxTimer = null;
+    }
+    const unsub = unsubscribe;
+    unsubscribe = null;
+    unsub?.();
+    if (closeStream && streamController) {
+      try {
+        streamController.close();
+      } catch {
+        // already closed or canceled by the runtime
+      }
+    }
+  };
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      streamController = controller;
       let lastCursor = "";
       let sending = false;
       let again = false;
 
       const write = (chunk: string) => {
-        if (!closed) controller.enqueue(encoder.encode(chunk));
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(chunk));
+        } catch {
+          cleanup();
+        }
       };
 
       const push = async (force = false) => {
@@ -67,7 +99,14 @@ export function sseResponse(opts: {
 
       write("retry: 2000\n\n");
       await push(true);
-      unsubscribe = await subscribe(opts.channel, () => void push());
+      if (closed) return;
+
+      const unsub = await subscribe(opts.channel, () => void push());
+      if (closed) {
+        unsub();
+        return;
+      }
+      unsubscribe = unsub;
 
       // Kora's webhooks and NOTIFY push changes immediately; these timers are only a safety net, kept
       // slow on purpose: every open page used to cost ~20 queries every 5 s and exhausted a free
@@ -90,19 +129,18 @@ export function sseResponse(opts: {
             ]),
         setInterval(() => write(`: keep-alive ${Date.now()}\n\n`), 15_000),
       );
+
+      const maxMs = opts.maxStreamMs ?? (process.env.VERCEL ? MAX_STREAM_MS : 0);
+      if (maxMs > 0) {
+        maxTimer = setTimeout(() => cleanup(true), maxMs);
+      }
     },
     cancel() {
-      closed = true;
-      for (const t of timers) clearInterval(t);
-      unsubscribe?.();
+      cleanup();
     },
   });
 
-  opts.req.signal.addEventListener("abort", () => {
-    closed = true;
-    for (const t of timers) clearInterval(t);
-    unsubscribe?.();
-  });
+  opts.req.signal.addEventListener("abort", () => cleanup(), { once: true });
 
   return new Response(stream, {
     headers: {
