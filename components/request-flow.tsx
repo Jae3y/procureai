@@ -221,12 +221,48 @@ function Quotes({ v }: { v: RequestView }) {
   );
 }
 
-/** A real purchase: the buyer brings vendors they know and sends each one their own link. */
+type DiscoveredCandidate = {
+  businessName: string;
+  phone: string | null;
+  city: string | null;
+  listedPriceFormatted: string | null;
+  sourceUrl: string;
+  sourceSite: string;
+  snippet: string;
+  alreadyInvited: boolean;
+};
+
+type DiscoverResponse = {
+  searchedUrls: number;
+  fetchedPages: number;
+  candidates: DiscoveredCandidate[];
+  marketRange: { minFormatted: string; maxFormatted: string; sampleCount: number } | null;
+};
+
+/** A real purchase: the buyer brings vendors they know or discovers Nigerian suppliers on the web and sends each one their own link. */
 function YourVendors({ v }: { v: RequestView }) {
   const [businessName, setBusinessName] = useState("");
   const [phone, setPhone] = useState("");
+  const [city, setCity] = useState("");
+  const [discovered, setDiscovered] = useState<DiscoverResponse | null>(null);
+  const [invitingPhone, setInvitingPhone] = useState<string | null>(null);
   const add = useAction<{ businessName: string; phone: string }, { label: string }>(`/api/requests/${v.id}/vendors`);
+  const discover = useAction<{ city?: string }, DiscoverResponse>(`/api/requests/${v.id}/discover`);
   const issues = ((add.error?.details as { issues?: Array<{ path: string; message: string }> } | undefined)?.issues ?? []);
+  const invitedPhones = new Set((v.invites ?? []).map((i) => i.phone));
+
+  async function runDiscover() {
+    const res = await discover.run(city.trim() ? { city: city.trim() } : {});
+    if (res.ok && res.data) setDiscovered(res.data);
+  }
+
+  async function inviteCandidate(c: DiscoveredCandidate) {
+    if (!c.phone) return;
+    setInvitingPhone(c.phone);
+    await add.run({ businessName: c.businessName, phone: c.phone });
+    setInvitingPhone(null);
+  }
+
   return (
     <div style={{ marginTop: 56, borderTop: "1px solid var(--hairline)", paddingTop: 32, display: "grid", gap: 24, maxWidth: 720 }}>
       <div>
@@ -237,6 +273,77 @@ function YourVendors({ v }: { v: RequestView }) {
           Adding someone here doesn&apos;t register them on ProcureAI, and we don&apos;t message them for you.
         </p>
       </div>
+      {v.canAddVendors && v.webDiscoveryEnabled ? (
+        <div style={{ border: "1px solid var(--hairline)", borderRadius: 12, padding: 20, display: "grid", gap: 16 }}>
+          <div>
+            <div className="eyebrow" style={{ marginBottom: 6 }}>Find Nigerian suppliers on the web</div>
+            <p className="note" style={{ margin: 0 }}>
+              Search public Nigerian business listings and directories for &ldquo;{v.spec.item}&rdquo;. Every supplier you invite still goes through full business and bank verification before any money moves.
+            </p>
+          </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            <input
+              aria-label="Preferred city (optional)"
+              className="input"
+              style={{ flex: "1 1 200px" }}
+              placeholder="City (optional, e.g. Lagos, Abuja, Calabar)"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+            />
+            <button type="button" className="btn btn-sm" disabled={discover.pending} onClick={() => void runDiscover()}>
+              {discover.pending ? <Spinner label="Searching suppliers" /> : "Search suppliers"}
+            </button>
+          </div>
+          <div aria-live="polite">{discover.error ? <p className="form-error">{discover.error.message}</p> : null}</div>
+          {discovered ? (
+            <div style={{ display: "grid", gap: 12 }}>
+              {discovered.marketRange ? (
+                <p className="note" style={{ margin: 0 }}>
+                  Public web prices seen: <strong className="mono">{discovered.marketRange.minFormatted} – {discovered.marketRange.maxFormatted}</strong> ({discovered.marketRange.sampleCount} listing mention{discovered.marketRange.sampleCount === 1 ? "" : "s"}).
+                </p>
+              ) : null}
+              {discovered.candidates.length === 0 ? (
+                <p className="note" style={{ margin: 0 }}>No public supplier listings matched that search yet. Try a broader city or add a vendor you know below.</p>
+              ) : (
+                <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 12 }}>
+                  {discovered.candidates.map((c) => {
+                    const added = c.alreadyInvited || Boolean(c.phone && invitedPhones.has(c.phone));
+                    return (
+                      <li key={c.sourceUrl} style={{ borderTop: "1px solid var(--hairline)", paddingTop: 12, display: "flex", gap: 12, justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap" }}>
+                        <div style={{ display: "grid", gap: 4, maxWidth: "48ch" }}>
+                          <strong>{c.businessName}</strong>
+                          <span className="note" style={{ margin: 0 }}>
+                            {[c.city, c.listedPriceFormatted, c.phone].filter(Boolean).join(" · ") || "No public phone listed"}
+                          </span>
+                          <a className="note" href={c.sourceUrl} target="_blank" rel="noreferrer" style={{ margin: 0, textDecoration: "underline" }}>
+                            Source: {c.sourceSite} ↗
+                          </a>
+                        </div>
+                        {c.phone ? (
+                          added ? (
+                            <span className="green" style={{ fontSize: 14 }}>Added above ✓</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn-2"
+                              disabled={add.pending && invitingPhone === c.phone}
+                              onClick={() => void inviteCandidate(c)}
+                            >
+                              {add.pending && invitingPhone === c.phone ? "Adding…" : "Add & get WhatsApp link"}
+                            </button>
+                          )
+                        ) : (
+                          <a className="btn-2" href={c.sourceUrl} target="_blank" rel="noreferrer">View listing</a>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {(v.invites ?? []).length > 0 ? (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 12 }}>
           {(v.invites ?? []).map((i) => (

@@ -11,6 +11,7 @@ import { latestVerifications } from "@/lib/domain/recommend";
 import { env } from "@/lib/env";
 import type { RequestStatus } from "@/lib/generated/prisma/client";
 import { formatNaira } from "@/lib/money";
+import { isTinyFishConfigured } from "@/lib/sourcing/tinyfish";
 import { civilDay, itemPhrase, lagosTime, orderRef } from "./format";
 
 /**
@@ -99,6 +100,8 @@ export type RequestView = {
   isDemo: boolean;
   /** Real purchases only: the buyer can still bring a vendor they know. */
   canAddVendors: boolean;
+  /** True when TINYFISH_API_KEY is configured for live Nigerian web supplier discovery. */
+  webDiscoveryEnabled: boolean;
   simulatedIdentity: boolean;
   /** Test key: verified identities are Kora's sandbox test company, labelled as such. */
   koraSandbox: boolean;
@@ -297,6 +300,7 @@ export async function buildRequestView(requestId: string, opts: { includeInvites
       }),
     isDemo: request.isDemo,
     canAddVendors: !request.isDemo && request.status === "COLLECTING",
+    webDiscoveryEnabled: isTinyFishConfigured(),
     simulatedIdentity: env().SIMULATE_IDENTITY || request.isDemo,
     koraSandbox: env().koraMode === "test",
     aiEnabled: Boolean(env().AI_API_KEY),

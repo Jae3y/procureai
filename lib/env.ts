@@ -144,6 +144,11 @@ const EnvSchema = z
     INFOBIP_BASE_URL: z.string().default(""),
     INFOBIP_SMS_SENDER: z.string().default("ProcureAI"),
     INFOBIP_WHATSAPP_SENDER: z.string().default(""),
+    /** TinyFish for Startups — live Nigerian supplier web discovery (TinySearch, TinyFetch, TinyAgent). Off until key is set. */
+    TINYFISH_API_KEY: z.string().default(""),
+    TINYFISH_SEARCH_URL: z.url().default("https://api.search.tinyfish.ai"),
+    TINYFISH_FETCH_URL: z.url().default("https://api.fetch.tinyfish.ai"),
+    TINYFISH_AGENT_URL: z.url().default("https://agent.tinyfish.ai/v1/automation/run-sse"),
     /** After the vendor marks an order delivered, the buyer has this long to report a problem before Stage 2 releases by itself. */
     /**
      * Bearer token for GET /api/internal/growth-stats (daily aggregate counts for the owner's local Growth Engine).
