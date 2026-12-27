@@ -9,7 +9,13 @@ export const dynamic = "force-dynamic";
 
 /** POST /api/orders/:id/evidence — the buyer's side of a dispute. Only the buyer, not an admin. */
 export const POST = route<EvidenceBodyT, { id: string }>(
-  { name: "orders.evidence", input: EvidenceBody, idempotent: true, limits: ({ params }) => [{ key: `evid-b:${params.id}`, limit: 10, windowSeconds: 600 }] },
+  {
+    name: "orders.evidence",
+    input: EvidenceBody,
+    idempotent: true,
+    multipart: { maxBodyBytes: 1_500_000, fileFields: ["photo"] },
+    limits: ({ params }) => [{ key: `evid-b:${params.id}`, limit: 10, windowSeconds: 600 }],
+  },
   async ({ params, req, input }) => {
     const buyerId = await requireBuyerOfOrder(req, params.id);
     if (!(await buyerIdsFrom(req)).includes(buyerId)) throw new DomainError("forbidden", "Only the buyer can add evidence here.", 403);

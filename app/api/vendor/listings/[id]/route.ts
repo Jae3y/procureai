@@ -8,7 +8,12 @@ export const dynamic = "force-dynamic";
 
 /** POST /api/vendor/listings/:id — the seller edits one of their products. */
 export const POST = route<ListingBodyT, { id: string }>(
-  { name: "vendor.listings.update", input: ListingBody, limits: ({ ip }) => [{ key: `listing-edit:${ip}`, limit: 60, windowSeconds: 3600 }] },
+  {
+    name: "vendor.listings.update",
+    input: ListingBody,
+    multipart: { maxBodyBytes: 1_500_000, fileFields: ["photo"], booleanFields: ["removePhoto"] },
+    limits: ({ subject }) => [{ key: `listing-edit:${subject}`, limit: 60, windowSeconds: 3600 }],
+  },
   async ({ input, params, req }) => {
     const account = await requireAccount(req);
     await updateListing(account, params.id, { ...input, priceKobo: input.price });

@@ -1,4 +1,5 @@
-import { safeEqual, signSession, verifySession } from "@/lib/crypto";
+import { accountForBearerToken, parseMobileAccessToken } from "@/lib/auth/device-session";
+import { safeEqual, sha256Hex, signSession, verifySession } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { DomainError } from "@/lib/domain/errors";
 import { adminOpenToAll, env } from "@/lib/env";
@@ -26,8 +27,12 @@ export function accountCookieName(): string {
   return env().APP_BASE_URL.startsWith("https://") ? ACCOUNT_COOKIE : ACCOUNT_COOKIE_PLAIN;
 }
 
+export function loginTicketToken(accountId: string): string {
+  return signSession("login-ticket", accountId, LOGIN_TICKET_TTL);
+}
+
 export function loginTicketCookie(accountId: string): string {
-  return cookieHeader(LOGIN_TICKET_COOKIE, signSession("login-ticket", accountId, LOGIN_TICKET_TTL), LOGIN_TICKET_TTL);
+  return cookieHeader(LOGIN_TICKET_COOKIE, loginTicketToken(accountId), LOGIN_TICKET_TTL);
 }
 
 export function clearLoginTicketCookie(): string {
@@ -57,8 +62,9 @@ export function oauthStateFrom(req: Request): { state: string; nonce: string; ve
   }
 }
 
-export function loginTicketFrom(req: Request): string | null {
-  return verifySession("login-ticket", readCookie(req, LOGIN_TICKET_COOKIE));
+export function loginTicketFrom(req: Request, bodyTicket?: string | undefined): string | null {
+  const candidate = bodyTicket?.trim() || req.headers.get("x-login-ticket")?.trim() || readCookie(req, LOGIN_TICKET_COOKIE);
+  return verifySession("login-ticket", candidate);
 }
 const BUYER_TTL = 60 * 60 * 24 * 30;
 const ADMIN_TTL = 60 * 60 * 12;
@@ -113,8 +119,22 @@ export async function accountForCookie(value: string | undefined): Promise<Accou
   return account && String(account.sessionVersion) === version ? account : null;
 }
 
-export function accountFrom(req: Request): Promise<Account | null> {
-  return accountForCookie(readCookie(req, accountCookieName()));
+export function bearerTokenFrom(req: Request): string | undefined {
+  const header = req.headers.get("authorization") ?? "";
+  if (!/^Bearer\s+/i.test(header)) return undefined;
+  const token = header.replace(/^Bearer\s+/i, "").trim();
+  return token || undefined;
+}
+
+export function deviceSessionIdFrom(req: Request): string | null {
+  return parseMobileAccessToken(bearerTokenFrom(req))?.sessionId ?? null;
+}
+
+export async function accountFrom(req: Request): Promise<Account | null> {
+  const fromCookie = await accountForCookie(readCookie(req, accountCookieName()));
+  if (fromCookie) return fromCookie;
+  const bearer = await accountForBearerToken(bearerTokenFrom(req));
+  return bearer?.account ?? null;
 }
 
 export async function requireAccount(req: Request): Promise<Account> {
@@ -158,4 +178,31 @@ export async function requireBuyerOfOrder(req: Request, orderId: string): Promis
 
 export function clientIp(req: Request): string {
   return (req.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() || req.headers.get("x-real-ip") || "local";
+}
+
+/**
+ * Rate-limit identity safe for Nigerian CGNAT mobile carriers:
+ *  - Signed-in account (verified HMAC cookie or mobile Bearer token): `acct:<accountId>`
+ *  - Attested mobile installation (`X-Mobile-App-Key` + `X-Client-Id`): `dev:<hash>`
+ *  - Otherwise: client IP address.
+ */
+export function rateSubject(req: Request, ip = clientIp(req)): string {
+  try {
+    const cookieSub = verifySession("account-session", readCookie(req, accountCookieName()));
+    const cookieAccountId = cookieSub?.split(":")[0];
+    if (cookieAccountId) return `acct:${cookieAccountId}`;
+
+    const bearer = parseMobileAccessToken(bearerTokenFrom(req));
+    if (bearer?.accountId) return `acct:${bearer.accountId}`;
+
+    const appKey = env().MOBILE_APP_KEY;
+    const givenKey = req.headers.get("x-mobile-app-key")?.trim() ?? "";
+    const clientId = req.headers.get("x-client-id")?.trim() ?? "";
+    if (appKey && givenKey && safeEqual(givenKey, appKey) && /^[A-Za-z0-9._-]{16,64}$/.test(clientId)) {
+      return `dev:${sha256Hex(`${ip}:${clientId}`).slice(0, 20)}`;
+    }
+  } catch {
+    // Unconfigured test environments fall back to IP.
+  }
+  return ip;
 }

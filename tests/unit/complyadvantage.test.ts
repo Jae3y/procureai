@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
@@ -13,7 +13,7 @@ import { resetEnvCache } from "@/lib/env";
 
 const originalFetch = globalThis.fetch;
 
-afterEach(() => {
+function resetComplyEnv() {
   process.env.COMPLYADVANTAGE_API_KEY = "";
   process.env.COMPLYADVANTAGE_CLIENT_ID = "";
   process.env.COMPLYADVANTAGE_BASE_URL = "https://api.mesh.complyadvantage.com";
@@ -22,7 +22,10 @@ afterEach(() => {
   resetComplyAdvantageTokenCache();
   globalThis.fetch = originalFetch;
   vi.restoreAllMocks();
-});
+}
+
+beforeEach(resetComplyEnv);
+afterEach(resetComplyEnv);
 
 describe("ComplyAdvantage Mesh client", () => {
   it("stays disabled and fails soft when unconfigured", async () => {

@@ -57,10 +57,13 @@ export function sseResponse(opts: {
     }
   };
 
+  const resumeCursor =
+    opts.req.headers.get("last-event-id")?.trim() || new URL(opts.req.url).searchParams.get("since")?.trim() || "";
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       streamController = controller;
-      let lastCursor = "";
+      let lastCursor = resumeCursor;
       let sending = false;
       let again = false;
 
@@ -73,7 +76,7 @@ export function sseResponse(opts: {
         }
       };
 
-      const push = async (force = false) => {
+      const push = async (initial = false) => {
         if (closed) return;
         if (sending) {
           again = true;
@@ -84,7 +87,12 @@ export function sseResponse(opts: {
           do {
             again = false;
             const snap = await opts.snapshot();
-            if (force || snap.cursor !== lastCursor) {
+            if (snap.cursor !== lastCursor) {
+              lastCursor = snap.cursor;
+              write(`id: ${snap.cursor}\nevent: snapshot\ndata: ${jsonText(snap.data)}\n\n`);
+            } else if (initial && resumeCursor) {
+              write(`id: ${snap.cursor}\nevent: up_to_date\ndata: ${jsonText({ cursor: snap.cursor })}\n\n`);
+            } else if (initial) {
               lastCursor = snap.cursor;
               write(`id: ${snap.cursor}\nevent: snapshot\ndata: ${jsonText(snap.data)}\n\n`);
             }

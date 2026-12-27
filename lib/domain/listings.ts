@@ -3,6 +3,7 @@ import { removePhoto, storePhoto } from "@/lib/storage/photos";
 import { db } from "@/lib/db";
 import type { Account, Listing, ListingStatus, Request } from "@/lib/generated/prisma/client";
 import type { Kobo } from "@/lib/money";
+import type { PhotoPayload } from "./evidence";
 import { DomainError, NotFoundError } from "./errors";
 import { decodePhoto } from "./evidence";
 import { AUTO_PAUSE_AFTER_REPORTS, openReporterCount } from "./moderation";
@@ -44,7 +45,7 @@ export type ListingInput = {
   priceKobo: Kobo | null;
   unit: string;
   minOrder: number;
-  photo?: { type: string; base64: string } | null;
+  photo?: PhotoPayload | null;
   /** On edit: true removes the current photo when no new one is sent. */
   removePhoto?: boolean;
 };

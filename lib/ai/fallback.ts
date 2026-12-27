@@ -30,12 +30,13 @@ export function extractSpecFallback(rawText: string, created: CivilDate): SpecDr
   const qm = /^\s*([\d,]+)\s+(.+?)(?:,|\s+under\b|\s+below\b|\s+for\s+(?:₦|N|NGN)?\s?\d|\s+by\b|\s+within\b|\s+delivered\b|\s+budget\b|$)/i.exec(text);
   const bm = /(?:under|below|max(?:imum)?|budget(?:\s+of)?|not more than|within|less than)\s*(?:₦|N|NGN)?\s*([\d.,]+)\s*(m|k|million|thousand|mil)?\b/i.exec(text);
   const dm = /(?:by|before|latest|deliver(?:ed)?\s+(?:by|on)|on)\s+((?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?[A-Za-z]{3,9})|(?:[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?))/i.exec(text);
+  const isoDm = /(?:by|before|latest|deliver(?:ed)?\s+(?:by|on)|on)\s+(20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))\b/i.exec(text);
 
   const quantity = qm?.[1] ? Number.parseInt(qm[1].replace(/,/g, ""), 10) : null;
   const itemRaw = qm?.[2]?.trim() ?? null;
   const item = itemRaw ? itemRaw.charAt(0).toUpperCase() + itemRaw.slice(1) : null;
   const budgetKobo = bm?.[1] ? scaled(bm[1].replace(/,/g, ""), bm[2]) : null;
-  const deadline = dm?.[1] ? parseDayMonth(dm[1], created) : null;
+  const deadline = dm?.[1] ? parseDayMonth(dm[1], created) : (isoDm?.[1] ?? null);
   return {
     item,
     quantity: quantity && Number.isSafeInteger(quantity) && quantity > 0 ? quantity : null,

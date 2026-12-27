@@ -228,6 +228,8 @@ export async function completeLogin(account: Account, device: { ip: string; user
 
 function describeDevice(ua: string | null): string {
   if (!ua) return "An unknown device";
+  if (/ProcureAI-iOS/i.test(ua)) return "ProcureAI app on iPhone or iPad";
+  if (/ProcureAI-Android/i.test(ua)) return "ProcureAI app on Android";
   const browser = /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "A browser";
   const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone or iPad" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "an unknown system";
   return `${browser} on ${os}`;
@@ -298,9 +300,12 @@ export async function disableTotp(account: Account, password: string, code: stri
   });
 }
 
-/** Ends every session, this one included. */
+/** Ends every session, this one included (web cookies and mobile device sessions). */
 export async function signOutEverywhere(account: Account): Promise<void> {
-  await db().account.update({ where: { id: account.id }, data: { sessionVersion: { increment: 1 } } });
+  await transaction(async (tx) => {
+    await tx.account.update({ where: { id: account.id }, data: { sessionVersion: { increment: 1 } } });
+    await tx.deviceSession.updateMany({ where: { accountId: account.id, revokedAt: null }, data: { revokedAt: new Date() } });
+  });
 }
 
 /** A password change or reset also cancels a payout bank change that hasn't taken effect yet. */
@@ -375,6 +380,7 @@ export async function resetPassword(token: string, password: string, code?: stri
     where: { id: accountId },
     data: { passwordHash, sessionVersion: { increment: 1 }, emailVerifiedAt: new Date(), lastLoginAt: new Date() },
   });
+  await db().deviceSession.updateMany({ where: { accountId, revokedAt: null }, data: { revokedAt: new Date() } });
   await cancelPendingBankChange(account);
   return account;
 }
@@ -406,6 +412,7 @@ export async function changePassword(account: Account, current: string, next: st
   await assertAcceptablePassword(next, { email: account.email, name: account.name }, "next");
   const passwordHash = await hashPassword(next);
   const updated = await db().account.update({ where: { id: account.id }, data: { passwordHash, sessionVersion: { increment: 1 } } });
+  await db().deviceSession.updateMany({ where: { accountId: account.id, revokedAt: null }, data: { revokedAt: new Date() } });
   await cancelPendingBankChange(updated);
   return updated;
 }

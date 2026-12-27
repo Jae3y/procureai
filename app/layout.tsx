@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { Analytics } from "@/components/analytics";
 import { ConsentBanner } from "@/components/consent-banner";
 import { GoogleAnalytics } from "@/components/google-analytics";
+import { PwaRegister } from "@/components/pwa-register";
 import { SignUpEvent } from "@/components/sign-up-event";
 import { analyticsConfigured, CONSENT_COOKIE, posthogKey } from "@/lib/analytics/consent";
 import { verifySession } from "@/lib/crypto";
@@ -19,6 +20,8 @@ export const metadata: Metadata = {
   title: { default: "ProcureAI · Buy from vendors you don't know, safely", template: "%s" },
   openGraph: { type: "website", siteName: "ProcureAI", url: "https://procureai.com.ng", locale: "en_NG" },
   twitter: { card: "summary_large_image" },
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "ProcureAI" },
+  formatDetection: { telephone: false },
   // Google Search Console ownership check (public by design). A meta tag is not a script, so the CSP doesn't affect it.
   verification: { google: "2D6vGRG-zcpkR7OoLnAIU-AZZK320KpZXh9HWZAeeK4" },
   description: "Buy from vendors you don't know yet without the gamble. ProcureAI checks every vendor and pays them in two stages: a first part to start, the rest on delivery.",
@@ -47,6 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <GoogleAnalytics nonce={nonce} consented={consented} />
         <Analytics enabled={posthogKey() !== ""} userId={userId} />
         <ConsentBanner enabled={analyticsConfigured()} />
+        <PwaRegister />
         <SignUpEvent />
       </body>
     </html>

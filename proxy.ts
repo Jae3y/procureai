@@ -23,6 +23,8 @@ export function proxy(request: NextRequest): NextResponse {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://*.google-analytics.com https://*.googletagmanager.com",
     "font-src 'self' data:",
+    "manifest-src 'self'",
+    "worker-src 'self'",
     `connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com ${ph} ${phAssets} https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io${dev ? " ws:" : ""}`,
     "object-src 'none'",
     "base-uri 'self'",
@@ -60,8 +62,8 @@ function rememberFirstTouch(request: NextRequest, response: NextResponse): void 
 export const config = {
   matcher: [
     {
-      // Pages only: not the API, Next's static files, images, or the machine-readable files.
-      source: "/((?!api|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|opengraph-image|apple-icon).*)",
+      // Pages only: not the API, Next's static files, images, PWA files, or .well-known app association files.
+      source: "/((?!api|\\.well-known|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|sw.js|opengraph-image|apple-icon|icon.svg|icon-192|icon-512).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

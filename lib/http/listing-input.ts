@@ -25,6 +25,11 @@ const naira = (label: string, required: boolean) =>
       }
     });
 
+const ListingPhotoSchema = z.union([
+  z.object({ type: z.string().max(40), base64: z.string().min(1).max(1_000_000) }),
+  z.object({ type: z.string().max(40), bytes: z.custom<Uint8Array<ArrayBuffer>>((v) => v instanceof Uint8Array), filename: z.string().max(120).optional() }),
+]);
+
 export const ListingBody = z.object({
   title: z.string().trim().min(3, "Give it a name of at least 3 letters").max(100),
   description: z.string().trim().max(2000).default(""),
@@ -32,7 +37,7 @@ export const ListingBody = z.object({
   price: naira("a price", false),
   unit: z.string().trim().min(1, "Say what the price is for, e.g. piece, carton, bag").max(30),
   minOrder: z.coerce.number().int("Use a whole number").min(1, "At least 1").max(1_000_000),
-  photo: z.object({ type: z.string().max(40), base64: z.string().min(1).max(1_000_000) }).nullish(),
+  photo: ListingPhotoSchema.nullish(),
   removePhoto: z.boolean().optional(),
 });
 export type ListingBodyT = z.output<typeof ListingBody>;

@@ -8,7 +8,13 @@ export const dynamic = "force-dynamic";
 
 /** POST /api/vendors/:token/evidence — the vendor's side of a dispute. */
 export const POST = route<EvidenceBodyT, { token: string }>(
-  { name: "vendors.evidence", input: EvidenceBody, idempotent: true, limits: ({ params }) => [{ key: `evid-v:${params.token.slice(0, 12)}`, limit: 10, windowSeconds: 600 }] },
+  {
+    name: "vendors.evidence",
+    input: EvidenceBody,
+    idempotent: true,
+    multipart: { maxBodyBytes: 1_500_000, fileFields: ["photo"] },
+    limits: ({ params }) => [{ key: `evid-v:${params.token.slice(0, 12)}`, limit: 10, windowSeconds: 600 }],
+  },
   async ({ params, input }) => {
     await addDisputeEvidence(await orderIdForVendorToken(params.token), "VENDOR", input);
     return { status: 201, body: { ok: true } };

@@ -94,10 +94,28 @@ const EnvSchema = z
     OPS_ALERT_EMAIL: z.string().default(""),
     /** "Continue with Google": the OAuth client from Google Cloud. The button is hidden until both are set. */
     GOOGLE_CLIENT_ID: z.string().default(""),
+    /** Comma-separated iOS / Android Google OAuth client IDs accepted by POST /api/auth/google/token. */
+    GOOGLE_MOBILE_CLIENT_IDS: z.string().default(""),
     /** Cloudflare Turnstile (free bot check on sign-up). The check is off until both are set. */
     TURNSTILE_SITE_KEY: z.string().default(""),
     TURNSTILE_SECRET_KEY: z.string().default(""),
     GOOGLE_CLIENT_SECRET: z.string().default(""),
+    /** Optional native-app client key (X-Mobile-App-Key) required for mobile sign-ups when set (24+ chars). */
+    MOBILE_APP_KEY: z.string().min(24, "use at least 24 random characters").optional(),
+    /** Optional Expo Push API access token for native mobile push notifications. */
+    EXPO_ACCESS_TOKEN: z.string().default(""),
+    /** Optional Firebase Cloud Messaging HTTP v1 service-account credentials for native Android/iOS FCM tokens. */
+    FCM_PROJECT_ID: z.string().default(""),
+    FCM_CLIENT_EMAIL: z.string().default(""),
+    FCM_PRIVATE_KEY: z.string().default(""),
+    /** Optional VAPID keys for RFC 8291/8292 Web Push notifications. */
+    VAPID_PUBLIC_KEY: z.string().default(""),
+    VAPID_PRIVATE_KEY: z.string().default(""),
+    VAPID_SUBJECT: z.string().default("mailto:hello@procureai.com.ng"),
+    /** iOS Universal Links (<TEAM_ID>.<BUNDLE_ID>) and Android App Links verification metadata. */
+    APPLE_APP_ID: z.string().default(""),
+    ANDROID_PACKAGE_NAME: z.string().default("ng.com.procureai.app"),
+    ANDROID_SHA256_CERT_FINGERPRINTS: z.string().default(""),
     /**
      * ProcureAI's fees (buyer protection fee + 2% seller fee). OFF until the payment provider's written rate card,
      * the updated terms and the lawyer's review are in. Applies to new real purchases only; demos stay free.

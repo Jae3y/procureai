@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 /** Rows removed per table per pass, so one pass never holds a long lock or a long transaction. */
 const BATCH = 1000;
 
-export type HousekeepingReport = { rateLimits: number; idempotencyKeys: number; accountTokens: number };
+export type HousekeepingReport = { rateLimits: number; idempotencyKeys: number; accountTokens: number; deviceSessions: number };
 
 /**
  * Deletes bookkeeping rows nothing can use any more, so these tables stay small as traffic grows and replies stored
@@ -22,5 +22,10 @@ export async function pruneHousekeeping(): Promise<HousekeepingReport> {
   const accountTokens = await db().$executeRaw`
     DELETE FROM "AccountToken" WHERE "id" IN (
       SELECT "id" FROM "AccountToken" WHERE "expiresAt" < now() - interval '7 days' LIMIT ${BATCH})`;
-  return { rateLimits, idempotencyKeys, accountTokens };
+  const deviceSessions = await db().$executeRaw`
+    DELETE FROM "DeviceSession" WHERE "id" IN (
+      SELECT "id" FROM "DeviceSession"
+      WHERE ("expiresAt" < now() - interval '7 days') OR ("revokedAt" IS NOT NULL AND "revokedAt" < now() - interval '7 days')
+      LIMIT ${BATCH})`;
+  return { rateLimits, idempotencyKeys, accountTokens, deviceSessions };
 }

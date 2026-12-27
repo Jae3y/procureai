@@ -180,6 +180,8 @@ model Account {
   createdAt           DateTime         @default(now())
   tokens              AccountToken[]
   notifications       Notification[]
+  deviceSessions      DeviceSession[]
+  pushDevices         PushDevice[]
 
   @@index([createdAt])
 }
@@ -199,7 +201,7 @@ model AccountToken {
 }
 
 /// In-app notification, written in the same transaction as the event it describes.
-/// The email copy is sent later by the background tick (store first, then send).
+/// The email and push copies are sent later by the background tick (store first, then send).
 model Notification {
   id        String    @id @default(cuid())
   accountId String
@@ -210,10 +212,52 @@ model Notification {
   href      String?
   readAt    DateTime?
   emailedAt DateTime?
+  pushedAt  DateTime?
   createdAt DateTime  @default(now())
 
   @@index([accountId, createdAt])
   @@index([emailedAt, createdAt])
+  @@index([pushedAt, createdAt])
+}
+
+/// A signed-in mobile or app device session holding a rotatable refresh token (stored hashed).
+/// Short-lived access tokens carry the session id and account sessionVersion.
+model DeviceSession {
+  id               String    @id @default(cuid())
+  accountId        String
+  account          Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  sessionVersion   Int
+  refreshTokenHash String    @unique
+  platform         String
+  deviceName       String    @default("")
+  lastIp           String?
+  lastUsedAt       DateTime  @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([accountId, revokedAt])
+  @@index([expiresAt])
+}
+
+/// A registered push-notification destination for an account (Expo Push, FCM, APNs or Web Push).
+model PushDevice {
+  id         String    @id @default(cuid())
+  accountId  String
+  account    Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  provider   String
+  platform   String
+  token      String
+  tokenHash  String    @unique
+  p256dh     String?
+  authSecret String?
+  deviceName String    @default("")
+  disabledAt DateTime?
+  lastSentAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([accountId, disabledAt])
 }
 
 /// Directory of vendors ProcureAI can invite (a stand-in for a real sourcing network).

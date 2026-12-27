@@ -6,7 +6,7 @@ import { env } from "@/lib/env";
  * RECORD_SIGNING_SECRET, so a record-URL signature can never be replayed as a session or a code hash.
  */
 
-type Purpose = "record-url" | "buyer-session" | "account-session" | "login-ticket" | "oauth-state" | "totp-cipher" | "handover-hash" | "handover-cipher" | "admin-session" | "invite-token" | "unsubscribe" | "reporter";
+type Purpose = "record-url" | "buyer-session" | "account-session" | "mobile-access" | "login-ticket" | "oauth-state" | "totp-cipher" | "handover-hash" | "handover-cipher" | "admin-session" | "invite-token" | "unsubscribe" | "reporter";
 
 const keyCache = new Map<Purpose, Buffer>();
 
@@ -62,6 +62,11 @@ export function reporterKeyForIp(ip: string): string {
   return `ip:${mac("reporter", ip).slice(0, 22)}`;
 }
 
+/** Who reported a scam account on WhatsApp or USSD: a keyed hash of the phone number, never the number. */
+export function reporterKeyForPhone(channel: "wa" | "ussd", phone: string): string {
+  return `${channel}:${mac("reporter", `phone:${phone.replace(/\D/g, "")}`).slice(0, 22)}`;
+}
+
 // ── Signed, unguessable record URLs ────────────────────────────────────────
 
 /** "<orderId>.<mac>" — the order id alone is not enough to open a record. */
@@ -79,7 +84,7 @@ export function verifyRecordId(signed: string): string | null {
 
 // ── Buyer / account / admin sessions (signed cookie values) ────────────────
 
-type SessionKind = "buyer-session" | "account-session" | "admin-session" | "login-ticket" | "oauth-state" | "unsubscribe";
+type SessionKind = "buyer-session" | "account-session" | "mobile-access" | "admin-session" | "login-ticket" | "oauth-state" | "unsubscribe";
 
 export function signSession(kind: SessionKind, subject: string, ttlSeconds: number): string {
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;

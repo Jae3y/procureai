@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { attributionFrom, HEARD_DETAIL_MAX, HEARD_FROM, signupEventCookie } from "@/lib/attribution";
+import { issueDeviceSession } from "@/lib/auth/device-session";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { assertAcceptablePassword } from "@/lib/auth/password-policy";
 import { verifyTurnstile } from "@/lib/auth/turnstile";
+import { safeEqual } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { normalizeEmail, signUp } from "@/lib/domain/accounts";
@@ -16,7 +18,7 @@ import { accountSessionCookie } from "@/lib/http/session";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** A person needs a few seconds to fill this in; a script posting straight to the API doesn't. */
+/** A person on a web form needs a few seconds to fill this in; a script posting straight to the API doesn't. */
 const MIN_FILL_MS = 3_000;
 const MAX_FILL_MS = 24 * 60 * 60 * 1000;
 
@@ -35,18 +37,44 @@ const Body = z.object({
   acceptTerms: z.literal(true, { error: "Tick the box to agree to the terms" }),
   /** Honeypot: real people never see this field, bots fill every field they find. */
   website: z.string().max(0).optional(),
-  openedAt: z.number().int(),
+  openedAt: z.number().int().optional(),
   turnstileToken: z.string().max(2048).optional(),
+  client: z.enum(["web", "ios", "android"]).optional(),
+  deviceName: z.string().trim().max(120).optional(),
 });
 
-/** POST /api/auth/signup — opens an account and signs in. */
+function verifyMobileAppKey(req: Request): boolean {
+  const configured = env().MOBILE_APP_KEY;
+  if (!configured) return false;
+  const given = req.headers.get("x-mobile-app-key")?.trim() ?? "";
+  if (!given || !safeEqual(given, configured)) {
+    throw new DomainError("invalid_mobile_key", "Update the ProcureAI app and try again.", 403);
+  }
+  return true;
+}
+
+/** POST /api/auth/signup — opens an account and signs in (cookie for web, Bearer + refresh tokens for native mobile). */
 export const POST = route<z.output<typeof Body>>(
   { name: "auth.signup", input: Body, limits: ({ ip }) => [{ key: `signup:${ip}`, limit: 10, windowSeconds: 3600 }] },
   async ({ input, ip, req }) => {
-    const age = Date.now() - input.openedAt;
-    if (age < MIN_FILL_MS || age > MAX_FILL_MS) {
-      throw new DomainError("too_fast", "That was quick. Check your details and press the button again.", 400);
+    const mobile = input.client === "ios" || input.client === "android";
+    const mobileAttested = mobile ? verifyMobileAppKey(req) : false;
+
+    if (!mobile) {
+      if (input.openedAt === undefined) {
+        throw new DomainError("invalid_input", "Some fields are missing or invalid.", 400, { issues: [{ path: "openedAt", message: "Refresh the page and try again." }] });
+      }
+      const age = Date.now() - input.openedAt;
+      if (age < MIN_FILL_MS || age > MAX_FILL_MS) {
+        throw new DomainError("too_fast", "That was quick. Check your details and press the button again.", 400);
+      }
+    } else if (input.openedAt !== undefined) {
+      const age = Date.now() - input.openedAt;
+      if (age < MIN_FILL_MS || age > MAX_FILL_MS) {
+        throw new DomainError("too_fast", "That was quick. Check your details and press the button again.", 400);
+      }
     }
+
     let phone: string | null = null;
     if (input.phone) {
       try {
@@ -63,7 +91,10 @@ export const POST = route<z.output<typeof Body>>(
     if (await db().account.findUnique({ where: { email: normalizeEmail(input.email) }, select: { id: true } })) {
       throw new DomainError("email_taken", "There's already an account with this email. Sign in instead.", 409, { issues: [{ path: "email", message: "This email already has an account. Sign in instead." }] });
     }
-    await verifyTurnstile(input.turnstileToken, ip);
+    // Native apps attested with X-Mobile-App-Key don't embed a browser Turnstile iframe unless they also pass a token.
+    if (!mobileAttested || input.turnstileToken) {
+      await verifyTurnstile(input.turnstileToken, ip);
+    }
     const account = await signUp({
       name,
       passwordChecked: true,
@@ -77,6 +108,18 @@ export const POST = route<z.output<typeof Body>>(
       attribution: attributionFrom(req),
     });
     runAfterResponse("welcome-email", () => sendWelcomeNow(account.id));
+    if (mobile && input.client) {
+      const tokens = await issueDeviceSession(account, { platform: input.client, deviceName: input.deviceName, ip });
+      return {
+        status: 201,
+        body: {
+          ok: true,
+          intent: input.intent,
+          tokens,
+          account: { id: account.id, email: account.email, name: account.name, isVendor: Boolean(account.vendorContactId) },
+        },
+      };
+    }
     return { status: 201, body: { ok: true, intent: input.intent }, cookies: [accountSessionCookie(account), signupEventCookie("email", env().APP_BASE_URL.startsWith("https://"))] };
   },
 );

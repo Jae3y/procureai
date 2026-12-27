@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { attributionFrom, HEARD_DETAIL_MAX, HEARD_FROM, signupEventCookie } from "@/lib/attribution";
+import { issueDeviceSession } from "@/lib/auth/device-session";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/password";
 import { assertAcceptablePassword } from "@/lib/auth/password-policy";
 import { db } from "@/lib/db";
@@ -35,12 +36,14 @@ const Body = z.object({
   /** Optional "how did you hear about us". Never blocks registering. */
   heardFrom: z.enum(HEARD_FROM).optional(),
   heardFromDetail: z.string().max(HEARD_DETAIL_MAX * 2).optional(),
+  client: z.enum(["web", "ios", "android"]).optional(),
+  deviceName: z.string().trim().max(120).optional(),
 }).superRefine(requirePayoutDetailsTogether);
 
 /** POST /api/vendors/register — a vendor joins the directory once, or a signed-in vendor adds another business arm. */
 export const POST = route<z.output<typeof Body>>(
-  { name: "vendors.register", input: Body, idempotent: true, limits: ({ ip }) => [{ key: `vreg-ip:${ip}`, limit: 10, windowSeconds: 3600 }] },
-  async ({ input, req }) => {
+  { name: "vendors.register", input: Body, idempotent: true, limits: ({ subject }) => [{ key: `vreg-ip:${subject}`, limit: 10, windowSeconds: 3600 }] },
+  async ({ input, req, ip }) => {
     const signedIn = await accountFrom(req);
     if (signedIn?.vendorContactId) {
       const count = await db().vendorContact.count({
@@ -74,7 +77,7 @@ export const POST = route<z.output<typeof Body>>(
       }
     }
 
-    const { password, ...profile } = input;
+    const { password, client, deviceName, ...profile } = input;
     // Checked before the profile is saved: a refused password used to leave the business registered with no
     // account, so trying again with a better password answered "this phone number is already registered".
     if (!signedIn && password) await assertAcceptablePassword(password, { email: normalizeEmail(input.email), name: input.businessName });
@@ -94,6 +97,10 @@ export const POST = route<z.output<typeof Body>>(
     ]);
     // A new account gets the vendor welcome now that it's linked to the business (a signed-in buyer already had theirs).
     if (!signedIn) runAfterResponse("welcome-email", () => sendWelcomeNow(account.id));
+    if (!signedIn && (client === "ios" || client === "android")) {
+      const tokens = await issueDeviceSession(account, { platform: client, deviceName, ip });
+      return { status: 201, body: { ...created, tokens } };
+    }
     return { status: 201, body: created, cookies: signedIn ? [] : [accountSessionCookie(account), signupEventCookie("email", env().APP_BASE_URL.startsWith("https://"))] };
   },
 );

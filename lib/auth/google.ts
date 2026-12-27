@@ -21,6 +21,19 @@ export function googleEnabled(): boolean {
   return Boolean(e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET);
 }
 
+/** Allowed Google OAuth client IDs for native mobile ID-token verification (web client ID + any iOS/Android client IDs). */
+export function googleAllowedClientIds(): string[] {
+  const e = env();
+  const mobile = e.GOOGLE_MOBILE_CLIENT_IDS.split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return [...new Set([e.GOOGLE_CLIENT_ID, ...mobile].filter(Boolean))];
+}
+
+export function googleTokenSignInEnabled(): boolean {
+  return googleAllowedClientIds().length > 0;
+}
+
 export function googleRedirectUri(): string {
   return `${env().APP_BASE_URL.replace(/\/+$/, "")}/api/auth/google/callback`;
 }
@@ -94,10 +107,12 @@ export type GoogleProfile = { sub: string; email: string; name: string };
 /**
  * Checks an ID token completely and returns who it is for. `getKey` is replaceable so tests can sign
  * their own tokens; in production it reads Google's published keys.
+ * `nonce` is required on the browser OIDC redirect flow; native iOS/Android SDK flows may omit it when none was requested,
+ * or pass it to enforce exact match.
  */
 export async function verifyGoogleIdToken(
   idToken: string,
-  opts: { nonce: string; clientId?: string; nowS?: number; getKey?: (kid: string) => Promise<Jwk | null> },
+  opts: { nonce?: string; clientId?: string; clientIds?: string[]; nowS?: number; getKey?: (kid: string) => Promise<Jwk | null> },
 ): Promise<GoogleProfile> {
   const parts = idToken.split(".");
   if (parts.length !== 3) throw new GoogleSignInError("malformed token");
@@ -117,12 +132,12 @@ export async function verifyGoogleIdToken(
   if (!ok) throw new GoogleSignInError("bad signature");
 
   const now = opts.nowS ?? Math.floor(Date.now() / 1000);
-  const clientId = opts.clientId ?? env().GOOGLE_CLIENT_ID;
+  const allowedClients = opts.clientIds ?? (opts.clientId ? [opts.clientId] : googleAllowedClientIds());
   if (!ISSUERS.has(String(claims.iss))) throw new GoogleSignInError("wrong issuer");
-  if (claims.aud !== clientId) throw new GoogleSignInError("token is for another app");
+  if (typeof claims.aud !== "string" || !allowedClients.includes(claims.aud)) throw new GoogleSignInError("token is for another app");
   if (typeof claims.exp !== "number" || claims.exp + CLOCK_SKEW_S < now) throw new GoogleSignInError("token expired");
   if (typeof claims.iat === "number" && claims.iat - CLOCK_SKEW_S > now) throw new GoogleSignInError("token from the future");
-  if (claims.nonce !== opts.nonce) throw new GoogleSignInError("nonce mismatch");
+  if (opts.nonce !== undefined && claims.nonce !== opts.nonce) throw new GoogleSignInError("nonce mismatch");
   if (claims.email_verified !== true) throw new GoogleSignInError("Google hasn't verified this email");
   if (typeof claims.sub !== "string" || typeof claims.email !== "string") throw new GoogleSignInError("token has no subject or email");
   const name = typeof claims.name === "string" && claims.name.trim() ? claims.name.trim() : claims.email.split("@")[0] ?? "ProcureAI user";
