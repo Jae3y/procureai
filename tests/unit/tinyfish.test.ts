@@ -101,6 +101,9 @@ describe("Nigerian supplier extraction & discovery", () => {
     expect(extractNairaPricesKobo(text)).toEqual([2_850_000n, 3_000_000n, 120_000_000n]);
     expect(detectNigerianCity(text)).toBe("Calabar");
     expect(cleanSupplierName("Marian Paper Supplies | Jiji.ng", "jiji.ng")).toBe("Marian Paper Supplies");
+    expect(cleanSupplierName("Bua Cement Depot » Information Hood", "informationhood.com")).toBe("Bua Cement Depot");
+    expect(cleanSupplierName("Home", "ifeanyiandsons.com")).toBe("ifeanyiandsons.com");
+    expect(cleanSupplierName("Home | Calabar Steel Works", "calabarsteel.com")).toBe("Calabar Steel Works");
   });
 
   it("ranks phone-bearing suppliers first, computes BigInt kobo market range, and falls back to TinyAgent when requested", async () => {

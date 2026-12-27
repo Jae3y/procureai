@@ -135,14 +135,34 @@ export function detectNigerianCity(text: string): string | null {
   return null;
 }
 
-/** Cleans a page title into a concise supplier/listing label. */
+const GENERIC_TITLES = new Set([
+  "home",
+  "homepage",
+  "home page",
+  "welcome",
+  "index",
+  "menu",
+  "about",
+  "about us",
+  "contact",
+  "contact us",
+  "products",
+  "shop",
+  "store",
+  "listing",
+  "listings",
+  "untitled",
+]);
+
+/** Cleans a page title into a concise supplier/listing label, skipping generic words like "Home". */
 export function cleanSupplierName(title: string, fallbackSite: string): string {
-  const firstSegment = title
-    .split(/\s*[|–—•]\s*|\s+-\s+/)
-    .map((s) => s.trim())
-    .find((s) => s.length >= 3);
-  const candidate = (firstSegment ?? title).replace(/\s+/g, " ").trim();
-  if (candidate.length >= 3) return candidate.slice(0, 100);
+  const segments = title
+    .split(/\s*[|–—•»›·]\s*|\s+-\s+/)
+    .map((s) => s.replace(/\s+/g, " ").trim())
+    .filter((s) => s.length >= 3 && !GENERIC_TITLES.has(s.toLowerCase()));
+  if (segments[0]) return segments[0].slice(0, 100);
+  const whole = title.replace(/\s+/g, " ").trim();
+  if (whole.length >= 3 && !GENERIC_TITLES.has(whole.toLowerCase())) return whole.slice(0, 100);
   return fallbackSite.slice(0, 100);
 }
 

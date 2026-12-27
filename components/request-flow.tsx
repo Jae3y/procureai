@@ -321,7 +321,7 @@ function YourVendors({ v }: { v: RequestView }) {
                         </div>
                         {c.phone ? (
                           added ? (
-                            <span className="green" style={{ fontSize: 14 }}>Added above ✓</span>
+                            <span className="green" style={{ fontSize: 14 }}>Added ✓</span>
                           ) : (
                             <button
                               type="button"
