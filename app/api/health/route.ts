@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { env, EnvError } from "@/lib/env";
-import { kora } from "@/lib/kora/client";
+import { kora, KORA_HEALTH_PROBE_TIMEOUT_MS } from "@/lib/kora/client";
 import { isKoraError } from "@/lib/kora/errors";
 import { json } from "@/lib/http/route";
 import { isAdmin } from "@/lib/http/session";
@@ -47,7 +47,7 @@ export async function GET(req: Request): Promise<Response> {
     try {
       const e = env();
       const t = performance.now();
-      const b = await kora().getBalances();
+      const b = await kora().getBalances({ timeoutMs: KORA_HEALTH_PROBE_TIMEOUT_MS, retry: "never" });
       out.kora = {
         ok: true,
         mode: e.koraMode,
