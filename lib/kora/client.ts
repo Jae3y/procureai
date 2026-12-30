@@ -94,6 +94,8 @@ export type KoraClientOptions = {
 
 /** A page waits on the bank list and there is a second list to use, so one short try is enough. */
 const BANK_LIST_TIMEOUT_MS = 4_000;
+/** Health probes should fail fast instead of blocking ~31s across 3x10s retries when Kora stalls. */
+export const KORA_HEALTH_PROBE_TIMEOUT_MS = 4_000;
 /** After a failed try, go straight to the second list for this long. */
 const BANK_LIST_RETRY_AFTER_MS = 5 * 60_000;
 const RETRYABLE_ATTEMPTS = 3; // 1 try + 2 retries
@@ -608,8 +610,15 @@ export class KoraClient {
 
   // ── balance ───────────────────────────────────────────────────────────────
 
-  async getBalances(): Promise<KoraResult<z.output<typeof Balances>>> {
-    return this.call({ method: "GET", path: "/balances", endpoint: "GET /balances", schema: Balances, retry: "safe" });
+  async getBalances(opts?: { timeoutMs?: number; retry?: RetryPolicy }): Promise<KoraResult<z.output<typeof Balances>>> {
+    return this.call({
+      method: "GET",
+      path: "/balances",
+      endpoint: "GET /balances",
+      schema: Balances,
+      retry: opts?.retry ?? "safe",
+      ...(opts?.timeoutMs !== undefined ? { timeoutMs: Math.min(this.timeoutMs, opts.timeoutMs) } : {}),
+    });
   }
 
   /** Balance history has two documented shapes, so it is parsed outside the standard envelope. */

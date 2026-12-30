@@ -175,6 +175,13 @@ describe("Kora client — retry policy", () => {
     expect(b.httpStatus).toBe(200);
     expect(double.callsTo("GET /balances")).toBe(2);
   });
+
+  it("supports single-attempt fast-fail timeout overrides on getBalances", async () => {
+    double.next("GET /balances", { delayMs: 250 });
+    const err = await kora().getBalances({ timeoutMs: 100, retry: "never" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(KoraTimeoutError);
+    expect(double.callsTo("GET /balances")).toBe(1);
+  });
 });
 
 describe("Kora client — typed errors", () => {
